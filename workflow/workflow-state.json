@@ -1,19 +1,21 @@
 {
   "workflowId": "LEAF-001",
-  "currentStage": "design-review",
+  "currentStage": "planning",
   "status": "IN_PROGRESS",
-  "approvedStages": ["intake", "requirements", "architecture", "api-design"],
+  "approvedStages": ["intake", "requirements", "architecture", "api-design", "design-review"],
   "artifacts": {
     "intake": "docs/LEAF-001/intake-summary.md",
     "requirements": "docs/LEAF-001/requirements.md",
     "architecture": "docs/LEAF-001/architecture.md",
-    "api-design": "docs/LEAF-001/api-design.md"
+    "api-design": "docs/LEAF-001/api-design.md",
+    "design-review": "docs/LEAF-001/design-review.md"
   },
   "decisions": [
     { "date": "2026-12-16", "stage": "intake", "decision": "Intake summary approved by human (\"ok good\")" },
     { "date": "2026-12-16", "stage": "requirements", "decision": "requirements.md approved by human; OQ-4 = 409 for oversell, OQ-7 = stock-0 items hidden from search; OQ-1..3, 5, 6, 8..11 left open" },
     { "date": "2026-12-16", "stage": "architecture", "decision": "architecture.md approved by human after applying ODP-1 (rating shown with 1 decimal) and ODP-3 (no thousands separator); ODP-2 and ODP-4..8 deferred to design review" },
-    { "date": "2026-12-16", "stage": "api-design", "decision": "api-design.md approved by human (\"go ahead with next\"); details pending ODP-5..8 remain provisional" }
+    { "date": "2026-12-16", "stage": "api-design", "decision": "api-design.md approved by human (\"go ahead with next\"); details pending ODP-5..8 remain provisional" },
+    { "date": "2026-12-16", "stage": "design-review", "decision": "design-review.md approved by human; all recommendations accepted (DR-26..DR-36); architecture.md, api-design.md and requirements.md updated; CI coverage and Windows job (DR-23) passed to planning" }
   ],
   "risks": [],
   "blockers": [],

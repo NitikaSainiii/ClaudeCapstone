@@ -24,7 +24,7 @@ Terms: "item" = a plant record. "Validation error" = a request rejected for inva
 | Q10 | Receipt storage? | `data/receipts/<orderId>.md`, git-ignored | default accepted (human) |
 | Q11 | Price and quantity caps: confirm or change? | Confirm caps: price 0.00 to 1000.00; stock 0 to 10000; order quantity 1 to 20 and never above stock | human |
 | Q12 | Can one item be rated repeatedly? | Yes, average over all ratings | default accepted (human) |
-| Q13 | Empty search query? | List all items | default accepted (human) |
+| Q13 | Empty search query? | Empty query: lists all items with stock above 0 (see FR-5, OQ-7) | default accepted (human) |
 | Q14 | Are quantity 0 and price 0 allowed when adding an item? | Yes | default accepted (human) |
 | Q15 | Is the receipt viewable in the UI? | Confirmation with order ID and a link to view the receipt as plain text; no download or print | default accepted (human) |
 | Q16 | Order quantity at least 1? | Yes, whole number | default accepted (human) |
@@ -89,28 +89,30 @@ Terms: "item" = a plant record. "Validation error" = a request rejected for inva
 **FR-12 Order confirmation (MUST).** Source: Q15, Q18. After a successful order the UI MUST show a confirmation containing the order ID and a link to view the receipt. There is no order-history page.
 
 ### Receipts
-**FR-13 Generate a receipt (MUST).** Source: story AC4, Q10, `plant-shop.md`. Each successful order MUST produce a Markdown receipt stored at `data/receipts/<orderId>.md` containing order ID, item name, quantity, unit price, total and timestamp.
+**FR-13 Generate a receipt (MUST).** Source: story AC4, Q10, `plant-shop.md`, NDP-3 (decided by human). Each successful order MUST produce a Markdown receipt stored at `data/receipts/<orderId>.md` containing order ID, item name, item description, quantity, unit price, total and timestamp.
 - Given order ORD-0001 for 2 x Monstera at `$12.50`, Then the receipt contains `ORD-0001`, `Monstera`, `2`, `$12.50`, `$25.00` and the ISO 8601 UTC timestamp.
 - Markdown special characters in user-supplied text MUST be escaped (rule: `plant-shop.md`, `security.md`). Given an item named `**x**`, Then the receipt shows it as literal text, not bold.
-- Missing optional fields in a receipt MUST render as `Not Found` (rule: `plant-shop.md`).
+- Missing optional fields in a receipt MUST render as `Not Found` (rule: `plant-shop.md`). Given an item with no description, Then the receipt shows the description as `Not Found`. Given an item with a description, Then the receipt shows it with Markdown special characters escaped.
 
-**FR-14 View a receipt (MUST).** Source: Q15. Given an existing order, When the owner opens the receipt link, Then the receipt is returned as plain text. There is no download or print feature.
+**FR-14 View a receipt (MUST).** Source: Q15, OQ-11 (decided by human). Given an existing order, When the owner opens the receipt link, Then the receipt is returned as plain text. There is no download or print feature. Given a malformed order ID or an order ID that does not exist, Then the response is 404 with the same uniform error body for both cases.
 
 ### Ratings (stretch)
-**FR-15 Rate an item (SHOULD).** Source: story AC5, Q7, Q12. The system SHOULD let the owner rate an item with a whole number from 1 to 5 inclusive. Given rating "0", "6", "3.5" or "abc", Then it is rejected and nothing changes. Repeat ratings of the same item are allowed and each is stored.
+**FR-15 Rate an item (SHOULD).** Source: story AC5, Q7, Q12, OQ-8 (decided by human). The system SHOULD let the owner rate an item with a whole number from 1 to 5 inclusive, using a rating control on each search result row. Given rating "0", "6", "3.5" or "abc", Then it is rejected and nothing changes. Repeat ratings of the same item are allowed and each is stored.
 
-**FR-16 Show the average rating (SHOULD).** Source: story AC5, Q12. Given an item with ratings 5 and 4, When it appears in search results, Then it shows an average of 4.5. The average is over all ratings of the item.
+**FR-16 Show the average rating (SHOULD).** Source: story AC5, Q12, OQ-1 (decided by human). Given an item with ratings 5 and 4, When it appears in search results, Then it shows an average of 4.5. The average is over all ratings of the item and MUST be shown with exactly 1 decimal place, rounded half up. Given ratings 5, 5 and 4, Then it shows 4.7. Given a single rating 3, Then it shows 3.0.
 
 ### Storage and errors
 **FR-17 Persist data in a local JSON file (MUST).** Source: story Constraints. Items, orders, ratings and the order sequence MUST persist in a local JSON file across restarts.
 
-**FR-18 Missing or corrupt data file (MUST).** Source: story Constraints, Q24, `plant-shop.md`.
+**FR-18 Missing or corrupt data file (MUST).** Source: story Constraints, Q24, `plant-shop.md`, OQ-5 and OQ-6 (decided by human).
 - Given no data file exists or the data file is corrupt, When the app starts, Then it starts empty and does not crash.
-- Given a corrupt data file, When the next write happens, Then a `.corrupt` backup of the corrupt file is kept.
+- Given no data file exists, When the app starts, Then no backup file is created.
+- Given a corrupt data file, When the next write happens, Then a `.corrupt` backup of the corrupt file is kept. The backup name MUST include a timestamp and MUST NOT contain a colon.
+- Given a second corrupt start after an earlier one, Then the earlier backup is kept unchanged and a new backup with a different timestamped name is created.
 
-**FR-19 Uniform error responses (MUST).** Source: Q23, Q26, `security.md`. Every API error MUST be JSON containing a stable `reason` code and a fixed message template that names the field and rule. Statuses: 400 validation, 404 unknown item or order, 409 oversell or duplicate name, 413 body over 10 KB, 500 storage failure. Messages MUST NOT contain raw user input, file paths, stack traces or secrets. Given a request with name `<script>` that fails validation, Then the response body does not contain `<script>`.
+**FR-19 Uniform error responses (MUST).** Source: Q23, Q26, `security.md`, OQ-9 (decided by human). Every API error MUST be JSON containing a stable `reason` code and a fixed message template that names the field and rule. Statuses: 400 validation, 404 unknown item or order, 409 oversell or duplicate name, 413 body over 10 KB, 500 storage failure. Messages MUST NOT contain raw user input, file paths, stack traces or secrets. Given a request with name `<script>` that fails validation, Then the response body does not contain `<script>`. Given an API write whose content type is not JSON, Then the response is 400 with reason `UNSUPPORTED_MEDIA_TYPE`.
 
-**FR-20 Money display (MUST).** Source: Q6, `AGENTS.md`. All amounts shown in the UI and receipts MUST be formatted as `$` followed by the value with exactly 2 decimals (for example `$0.00`, `$12.50`).
+**FR-20 Money display (MUST).** Source: Q6, `AGENTS.md`, OQ-3 (decided by human). All amounts shown in the UI and receipts MUST be formatted as `$` followed by the value with exactly 2 decimals and no thousands separator (for example `$0.00`, `$12.50`, `$1000.00`).
 
 ## 4. Non-functional requirements
 
@@ -130,10 +132,14 @@ Terms: "item" = a plant record. "Validation error" = a request rejected for inva
 **NFR-7 No runtime dependencies and clean audit (MUST).** Source: `AGENTS.md`, `security.md`, Q29. `package.json` MUST have no `dependencies`; `npm audit --audit-level=high` MUST report no high or critical findings, or each is documented.
 
 ### Reliability
-No separate reliability NFR beyond FR-10, FR-17 and FR-18; further candidates are open questions in section 6.
+**NFR-16 No partial data file (MUST).** Source: OQ-10 (decided by human, ODP-5). The data file MUST never be left partially written. Given a save that fails part-way, Then the data file on disk is byte-identical to its content before the save.
+
+**NFR-17 Failed order changes nothing (MUST).** Source: OQ-10 (decided by human, ODP-5). A receipt MUST be written first and the data file second. Given an order whose receipt write or data save fails, Then the response is 500, item stock is unchanged, no order record exists and no receipt is served for that order ID.
+
+**NFR-18 No negative stock (MUST).** Source: OQ-10 (decided by human, ODP-5). Given an item with stock S and 50 simultaneous order requests for quantity 1, Then at most S succeed, the rest are rejected with 409, and the final stock is never below 0.
 
 ### Performance
-**NFR-8 Response time (SHOULD).** Source: Q27. With 1,000 items and 10,000 orders on a local machine, search SHOULD respond in under 200 ms and page load SHOULD take under 500 ms.
+**NFR-8 Response time (SHOULD).** Source: Q27, OQ-2 (decided by human). With 1,000 items and 10,000 orders on a local machine, search SHOULD respond in under 200 ms and page load SHOULD take under 500 ms, measured as the 95th percentile (p95) over 100 requests.
 
 **NFR-9 Capacity (MUST).** Source: Q27. The system MUST operate correctly with up to 1,000 items and 10,000 orders.
 
@@ -147,7 +153,7 @@ No separate reliability NFR beyond FR-10, FR-17 and FR-18; further candidates ar
 ### Compatibility
 **NFR-13 Runtime (MUST).** Source: Q29. The app MUST build and pass tests on Node 20 and 22 (CI).
 
-**NFR-14 Browsers (MUST).** Source: Q28. Pages MUST work in current Chrome, Edge and Firefox using plain HTML with no JavaScript framework.
+**NFR-14 Browsers (MUST).** Source: Q28, NDP-4 (decided by human). Pages MUST work in current Chrome, Edge and Firefox using plain HTML with no JavaScript framework. This is verified by a manual browser checklist (add, search, order, view receipt) run in each browser, with results recorded in `verification.md`.
 
 **NFR-15 Accessibility (MUST).** Source: Q28. Every form field MUST have an associated label (100% of fields).
 
@@ -163,20 +169,22 @@ No separate reliability NFR beyond FR-10, FR-17 and FR-18; further candidates ar
 - A1: "Missing optional field" means the item description (story AC2). An item with no ratings shows `No ratings yet` per `plant-shop.md`.
 
 ### Decided
+- OQ-1: decided by human (ODP-1). Average rating is shown with 1 decimal place, rounded half up. Applied in FR-16.
+- OQ-2: decided by human (ODP-2). NFR-8 is measured as p95 over 100 requests. Applied in NFR-8.
+- OQ-3: decided by human (ODP-3). Amounts have no thousands separator (`$1000.00`). Applied in FR-20.
 - OQ-4: decided by human. An order quantity in range (1 to 20) but above available stock is rejected with HTTP 409 and the insufficient-stock message (consistent with Q23). Applied in FR-9.
+- OQ-5: decided by human (ODP-4). A missing data file starts empty with no backup. Applied in FR-18.
+- OQ-6: decided by human (ODP-4). Each corrupt start keeps its own timestamped, colon-free backup; earlier backups are never overwritten. Applied in FR-18.
 - OQ-7: decided by human. An item with stock 0 does not appear in search results (hidden); it still appears on the Add Item list. An order request for a stock-0 item made directly through the API is still rejected with 409 and the insufficient-stock message. Applied in FR-5 and FR-9.
+- OQ-8: decided by human (ODP-7). The rating control is on each search result row. Applied in FR-15.
+- OQ-9: decided by human (ODP-6). A non-JSON API write returns 400 with reason `UNSUPPORTED_MEDIA_TYPE`. Applied in FR-19.
+- OQ-10: decided by human (ODP-5). The receipt is written first, then the data file; three NFRs added (no partial data file, a failed order changes nothing, no negative stock). Applied in NFR-16, NFR-17, NFR-18.
+- OQ-11: decided by human (ODP-8). A bad or unknown receipt ID returns 404. Applied in FR-14.
+- NDP-3: decided by human. The receipt includes the item description. Applied in FR-13.
+- NDP-4: decided by human. NFR-14 is verified by a manual browser checklist. Applied in NFR-14.
 
 ### Open questions (not decided: for the human)
-Each is deliberately left out of the FR/NFR text above.
-- OQ-1: Average rating display precision (for example one decimal place) and rounding. Not decided: for the human.
-- OQ-2: How NFR-8 is measured (for example p95 over a set number of requests). Not decided: for the human.
-- OQ-3: Whether amounts use thousands separators in display. Not decided: for the human.
-- OQ-5: Behaviour when the data file is missing: start empty with no backup, or other. Not decided: for the human.
-- OQ-6: When a later corrupt start occurs, whether the earlier `.corrupt` backup is overwritten or kept. Not decided: for the human.
-- OQ-8: Where rating is submitted from (for example a search result). Not decided: for the human.
-- OQ-9: Status and response for a non-JSON API write. Not decided: for the human.
-- OQ-10: Whether atomic writes of the data file, behaviour on a storage failure mid-order, and data integrity under many simultaneous requests need their own requirements (raised in `known-risks.md`, which is not a requirement source). Not decided: for the human.
-- OQ-11: Whether the receipt view needs rules for malformed or unknown order IDs beyond NFR-5 and the 404 in Q23. Not decided: for the human.
+None.
 
 ## 7. Traceability
 | ID | Requirement | Test(s) |
@@ -216,3 +224,14 @@ Each is deliberately left out of the FR/NFR text above.
 | NFR-13 | Runtime | |
 | NFR-14 | Browsers | |
 | NFR-15 | Accessibility | |
+| NFR-16 | No partial data file | |
+| NFR-17 | Failed order changes nothing | |
+| NFR-18 | No negative stock | |
+
+## 8. Change log
+| Date | Change | Source |
+|---|---|---|
+| 2026-12-16 | Q13 row corrected to match FR-5 (empty query lists items with stock above 0). | DR-14 |
+| 2026-12-16 | OQ-1 and OQ-3 recorded as decided; formats stated in FR-16 and FR-20. | DR-15 |
+| 2026-12-16 | OQ-2, OQ-5, OQ-6, OQ-8, OQ-9, OQ-11, NDP-3 and NDP-4 recorded as decided and applied in NFR-8, FR-18, FR-15, FR-19, FR-14, FR-13 and NFR-14. | DR-26, DR-27, DR-29, DR-30, DR-31, DR-34, DR-35 |
+| 2026-12-16 | OQ-10 decided; NFR-16, NFR-17, NFR-18 added; traceability extended. | DR-28 |

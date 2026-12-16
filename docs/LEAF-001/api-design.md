@@ -1,19 +1,19 @@
 # LEAF-001 API Design
 
-Inputs: `requirements.md` (approved; OQ-4 and OQ-7 decided), `architecture.md` (approved), `AGENTS.md`, `.claude/rules/*.md`. This document contains no code. It fixes the route paths and JSON schemas that `architecture.md` left provisional.
+Inputs: `requirements.md` (approved; OQ-4 and OQ-7 decided), `architecture.md` (approved), `AGENTS.md`, `.claude/rules/*.md`. This document contains no code. It fixes the route paths and JSON schemas that `architecture.md` left provisional. Updated after the design review (`design-review.md`); section 14 is the change log.
 
 Decided answers applied here: 409 for oversell (including stock 0 through the API); items with stock 0 are hidden from search and shown on the Add Item list; one item per order; price 0.00 to 1000.00; stock 0 to 10000; order quantity 1 to 20 and never above stock; average rating shown with 1 decimal place, rounded half up; amounts shown as `$` plus 2 decimals with no thousands separator.
 
-Not decided (do not treat as final): ODP-2, ODP-4, ODP-5, ODP-6, ODP-7, ODP-8. Every detail that depends on one is marked **pending ODP-n**, and the example shown for it is provisional (it follows the recommendation in `architecture.md` section 12).
+Decided at the design review (human accepted every recommendation): ODP-2 and ODP-4 (no route, schema or status change), ODP-5 (receipt first, then data file; a missing receipt is regenerated on view), ODP-6 (non-JSON write is 400 `UNSUPPORTED_MEDIA_TYPE`, not 415), ODP-7 (rating control on each search result row), ODP-8 (malformed and unknown receipt IDs both 404 with the same body), NDP-1 (client script allowed, with a `<noscript>` notice), NDP-3 (description added to the receipt) and NDP-5 (no restock path). No detail is pending; see section 11.
 
 ## 1. Conventions
 - Server listens on 127.0.0.1 only; the port is configurable (NFR-3). All paths below are relative to that origin.
 - Page routes return HTML. API routes (`/api/...`) accept and return JSON. The receipt route returns plain text on success and JSON on error.
 - JSON field names are `camelCase`. Timestamps are ISO 8601 UTC with milliseconds, for example `2026-12-16T09:30:00.000Z`.
-- IDs are system generated and validated: items `ITM-` plus at least 4 digits (`ITM-0001`), orders `ORD-` plus at least 4 digits (`ORD-0001`, `ORD-10000`). Order IDs are global and never reused.
+- IDs are system generated and validated: items `ITM-` plus 4 to 12 digits (`ITM-0001`, pattern `^ITM-[0-9]{4,12}$`), orders `ORD-` plus 4 to 12 digits (`ORD-0001`, `ORD-10000`, pattern `^ORD-[0-9]{4,12}$`) (DR-8). Order IDs are global and never reused, including after a restart or a lost data file (DR-2).
 - Money in JSON is integer cents (`priceCents`, `totalCents`). A `price` or `total` display string (`$12.50`) is given where a page or a client needs text.
 - JSON string values are returned raw (not HTML-escaped). HTML escaping happens only when `pages.ts` renders HTML, and the client script writes with `textContent` (section 8).
-- Unknown JSON request fields are ignored and never stored.
+- Unknown JSON request fields are ignored and never stored. Handlers build validated objects field by field from known keys; request JSON is never spread, assigned or merged (DR-17).
 
 ## 2. Route table
 
@@ -25,20 +25,21 @@ Not decided (do not treat as final): ODP-2, ODP-4, ODP-5, ODP-6, ODP-7, ODP-8. E
 | R4 | `POST /api/items` | JSON API | Add an item | FR-1, FR-2, FR-3, FR-19 |
 | R5 | `POST /api/orders` | JSON API | Place an order for one item | FR-8 to FR-12 |
 | R6 | `GET /receipts/{orderId}` | Plain text | View a receipt | FR-13, FR-14, NFR-5 |
-| R7 | `POST /api/ratings` | JSON API | Rate an item (stretch). The API route is fixed; **where the UI submits it is pending ODP-7** | FR-15, FR-16 |
+| R7 | `POST /api/ratings` | JSON API | Rate an item (stretch). The UI submits it from a rating control on each search result row (DR-30) | FR-15, FR-16 |
 
 Notes:
 - There is no order-history route, no edit or delete route, no download or print route (requirements section 5).
-- Any other method and path combination returns the uniform 404 `ROUTE_NOT_FOUND` (HTML error page for page-style paths, JSON for paths starting `/api/` or `/receipts/`). No 405 is used; Q23 lists the allowed statuses.
+- Any other method and path combination returns the uniform 404 `ROUTE_NOT_FOUND` (HTML error page for page-style paths, JSON for paths starting `/api/` or `/receipts/`). No 405 is used; Q23 lists the allowed statuses. A request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` (and, for R4, R5 and R7, whose `Origin` is present and not the same origin) gets the same uniform 404, so no new status exists (DR-6). A path that cannot be percent-decoded is also an unknown route (DR-9).
 - Query strings on routes other than R2 are ignored.
 
 ### Request processing order (R4, R5, R7)
+0. Before routing: `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, and for R4, R5 and R7 a present `Origin` must be the same origin; otherwise the uniform 404 `ROUTE_NOT_FOUND` (DR-6). No CORS headers are ever sent. One catch-all around the whole request path maps any throw to a fixed uniform response (DR-9).
 1. Body larger than 10,240 bytes (10 KB): 413 `PAYLOAD_TOO_LARGE`. Checked while streaming, so an oversized body is never fully read.
-2. Content type is not `application/json` (parameters such as `; charset=utf-8` allowed): **pending ODP-6**. Provisional: 415 `UNSUPPORTED_MEDIA_TYPE`.
+2. Content type is not `application/json` (parameters such as `; charset=utf-8` allowed): 400 `UNSUPPORTED_MEDIA_TYPE` (DR-29). This check runs before any mutation and rejects `text/plain` and form types (DR-6).
 3. Body is not parseable JSON, or is not a JSON object: 400 `INVALID_JSON`.
-4. Field validation (section 6): 400 `VALIDATION_FAILED`, first failing field only, in the order listed per route.
-5. Existence and state checks: 404, then 409.
-6. Mutation runs inside the write queue; storage failure gives 500 `STORAGE_FAILURE`.
+4. Field validation (section 6), before the write queue: 400 `VALIDATION_FAILED`, first failing field only, in the order listed per route.
+5. Inside the write queue, on the latest data: existence and state checks (duplicate name, item exists, quantity not above stock, ID allocation): 404, then 409 (DR-21).
+6. The mutation is persisted inside the same queue task; storage failure gives 500 `STORAGE_FAILURE`.
 
 A failed request never changes stored data, creates an order, or creates a receipt.
 
@@ -49,7 +50,7 @@ Request: no parameters. Response: 200, `text/html; charset=utf-8`.
 
 Content, in order:
 1. Heading and a link to `/search`.
-2. Status region `<div id="status" role="status">` (written by the client script with `textContent`).
+2. Status region `<div id="status" role="status">` (written by the client script with `textContent`), and a `<noscript>` notice with fixed text saying that JavaScript is needed to add items (DR-32).
 3. Form `id="add-item-form"` with labelled fields (every control has a `<label for>`; NFR-15):
 
 | Field `id` / `name` | Control | Label text |
@@ -60,7 +61,7 @@ Content, in order:
 | `stock` | text input | Stock (0 to 10000) |
 | `description` | `textarea`, `maxlength="500"` | Description (optional) |
 
-   Plus a submit button "Add item". `maxlength` and `required` are conveniences only; the server is authoritative.
+   Plus a submit button "Add item". `maxlength` and `required` are conveniences only; the server is authoritative. The `maxlength` values come from the same `NAME_MAX`, `CATEGORY_MAX` and `DESCRIPTION_MAX` constants as the validators (DR-20).
 4. Table of all items, newest first (`seq` descending), columns Name, Category, Price, Stock, Description. Stock 0 items are listed. A missing description renders `Not Found`. Empty store: the table is replaced by the text "No plants yet".
 
 Client behaviour: on submit the script sends R4 as JSON. On 201 it reloads the page (the new item appears at the top). On an error it writes the response `message` into `#status` with `textContent`.
@@ -74,14 +75,14 @@ Item row example (item named `<b>Fern</b>`, no description):
 ### R2 `GET /search?q=<term>` Search page
 | Query parameter | Type | Rules |
 |---|---|---|
-| `q` | string, optional | Trimmed. Missing or empty after trimming lists all items with stock above 0 (Q13). If repeated, the first value is used. |
+| `q` | string, optional | Trimmed. Missing or empty after trimming lists all items with stock above 0 (FR-5, OQ-7). If repeated, the first value is used. |
 
-Matching: items with `stock > 0` whose name or category contains the trimmed term, case-insensitive. Sorted by name A to Z, case-insensitive. Stock 0 items never appear (OQ-7).
+Matching: items with `stock > 0` whose name or category contains the term, compared on the folded form (`trim()`, `normalize('NFC')`, `toLowerCase()`, locale-independent; DR-17). Sorted by folded name compared in code-unit order, ties broken by item ID; `localeCompare` is not used (DR-18). Stock 0 items never appear (OQ-7).
 
 Response: 200, `text/html; charset=utf-8`. Content:
 1. Search form `method="get" action="/search"` with `<label for="q">Search by name or category</label>` and a text input `id="q" name="q"` whose `value` is the escaped term.
-2. Status region `<div id="status" role="status">`.
-3. Results table, one row per item showing: name, category, price (`$12.50`), stock, description (or `Not Found`), average rating (`4.5`, or `No ratings yet`), and an order form.
+2. Status region `<div id="status" role="status">`, and a `<noscript>` notice with fixed text saying that JavaScript is needed to order and rate (DR-32).
+3. Results table, one row per item showing: name, category, price (`$12.50`), stock, description (or `Not Found`), average rating (`4.5`, or `No ratings yet`), an order form and a rating form.
 4. No match: the paragraph `No plants found` and no result rows (FR-7).
 
 Order form in each row (labelled; IDs unique per item):
@@ -94,9 +95,9 @@ Order form in each row (labelled; IDs unique per item):
 </form>
 ```
 
-Client behaviour: the script sends R5 with `itemId` from `data-item-id` and `quantity` from the input. On 201 it writes into `#status`, using `textContent` for the text "Order ORD-0001 placed." and creating an `<a>` whose `href` is the server-provided `receiptUrl` (`/receipts/ORD-0001`), link text "View receipt" (FR-12). On error it writes the response `message` with `textContent`.
+Client behaviour: the script sends R5 with `itemId` from `data-item-id` and `quantity` from the input. On 201 it writes into `#status`, using `textContent` for the text "Order ORD-0001 placed." and creating an `<a>` whose `href` is the server-provided `receiptUrl` (`/receipts/ORD-0001`), link text "View receipt" (FR-12). The link is written only when `receiptUrl` matches `^/receipts/ORD-[0-9]{4,12}$`; otherwise the script shows a fixed text (DR-25). On error it writes the response `message` with `textContent`.
 
-Rating control on each result row: **pending ODP-7**. Provisional (option a, the recommendation): a second per-row form, `<label for="rate-ITM-0001">Rating (1 to 5)</label>`, a text input and a button "Rate", sent to R7. If the human chooses another placement, only `pages.ts` and `client-script.ts` change; R7 is unchanged. Under option (a) stock-0 items cannot be rated from the UI because they are hidden from search; the API itself accepts a rating for any existing item.
+Rating control on each result row (decided, DR-30): a second per-row form, `<label for="rate-ITM-0001">Rating (1 to 5)</label>`, a text input and a button "Rate", sent to R7. R7 itself is unchanged. Stock-0 items cannot be rated from the UI because they are hidden from search; their average is never displayed either, so the gap has no visible effect. The API accepts a rating for any existing item.
 
 Average rating display: 1 decimal place, rounded half up (section 7.3).
 
@@ -117,7 +118,7 @@ Request body (`Content-Type: application/json`):
 | `stock` | integer, or string of digits | yes | whole number 0 to 10000 |
 | `description` | string or `null` | no | trimmed; at most 500 characters; no control characters; empty or absent is stored as missing |
 
-Validation order: `name`, `category`, `price`, `stock`, `description`. Then the duplicate check (trimmed, case-insensitive) runs against the latest data inside the write queue.
+Validation order, before the write queue: `name`, `category`, `price`, `stock`, `description`. Then the duplicate check (folded name: trimmed, NFC, lower case; DR-17) runs against the latest data inside the write queue (DR-21).
 
 Success: **201 Created**, `application/json`:
 
@@ -131,7 +132,7 @@ Success: **201 Created**, `application/json`:
 | `item.description` | string or `null` | `null` when missing |
 | `item.createdAt` | string | ISO 8601 UTC |
 
-Errors: 400 `VALIDATION_FAILED`, 400 `INVALID_JSON`, 409 `DUPLICATE_NAME`, 413 `PAYLOAD_TOO_LARGE`, 500 `STORAGE_FAILURE`, plus the content-type error (pending ODP-6).
+Errors: 400 `VALIDATION_FAILED`, 400 `INVALID_JSON`, 409 `DUPLICATE_NAME`, 413 `PAYLOAD_TOO_LARGE`, 500 `STORAGE_FAILURE`, 400 `UNSUPPORTED_MEDIA_TYPE` (non-JSON content type; DR-29).
 
 ### R5 `POST /api/orders` Place an order (one item per order)
 
@@ -160,17 +161,17 @@ Success: **201 Created**:
 
 Effects: item stock is reduced by `quantity`, the order is stored, the receipt is written to `data/receipts/ORD-0001.md`. All of it happens in one serialised mutation; two simultaneous orders for the last unit give one 201 and one 409 (FR-10).
 
-Errors: 400 `VALIDATION_FAILED` / `INVALID_JSON`, 404 `ITEM_NOT_FOUND`, 409 `INSUFFICIENT_STOCK`, 413, 500 `STORAGE_FAILURE`, plus the content-type error (pending ODP-6). On a 500 no order is reported as placed and the response body is the fixed storage body. How the receipt file and data file are ordered internally, and what is cleaned up after a mid-order failure, is **pending ODP-5**; it is not part of this API contract.
+Errors: 400 `VALIDATION_FAILED` / `INVALID_JSON`, 404 `ITEM_NOT_FOUND`, 409 `INSUFFICIENT_STOCK`, 413, 500 `STORAGE_FAILURE`, 400 `UNSUPPORTED_MEDIA_TYPE` (non-JSON content type; DR-29). On a 500 no order is reported as placed, stock, orders and receipts are unchanged, and the response body is the fixed storage body. Internally (decided, DR-28) the receipt file is written first and the data file second; if the data save fails the orphan receipt is removed best effort, and a leftover orphan is harmless because R6 serves a receipt only for an order that has a record (DR-5) and the next order with the same ID overwrites it (DR-12). The write order is not part of the API contract.
 
 ### R6 `GET /receipts/{orderId}` View a receipt
 
 | Path part | Rules |
 |---|---|
-| `{orderId}` | strict pattern `ORD-` followed by 4 or more digits, checked before any file path is built (NFR-5) |
+| `{orderId}` | strict pattern `^ORD-[0-9]{4,12}$`, checked before any file path is built (NFR-5, DR-8) |
 
-Success: **200 OK**, `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`. The body is the stored Markdown receipt, shown as plain text (FR-14). No download header (`Content-Disposition` is not set).
+Success: **200 OK**, `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`. The body is the stored Markdown receipt, shown as plain text (FR-14). No download header (`Content-Disposition` is not set). The service first looks the order up in its data; only an order with a record is served (DR-5). If the order exists but its receipt file is missing, the receipt is regenerated from the order record and served with the same 200 (DR-28).
 
-Errors, **pending ODP-8**. Provisional (option a, recommended): a malformed ID and an unknown ID both return **404** `ORDER_NOT_FOUND` with the identical body, so the ID-format check is not revealed. If the human chooses option (b), a malformed ID would instead return 400 `VALIDATION_FAILED` (field `orderId`, rule `must_match_order_id_format`); that rule is not in the closed list of section 6 until ODP-8 is decided. Any path-like value (`..`, `/`, `\`, absolute path, encoded forms) fails the ID pattern and is treated as malformed. If the receipt cannot be read for another reason: 500 `STORAGE_FAILURE`. The case "order exists but its receipt file is missing" is tied to ODP-5 and is **pending ODP-5**.
+Errors (decided, DR-31): a malformed ID and an unknown ID both return **404** `ORDER_NOT_FOUND` with the identical body, so the ID-format check is not revealed; the closed rule list of section 6 therefore has no `orderId` rule. An ID that passes the pattern but has no order record is also 404, whatever files exist in `data/receipts/` (DR-5). Any path-like value (`..`, `/`, `\`, absolute path, encoded forms) fails the ID pattern and is treated as malformed. A path that cannot be percent-decoded (for example `/receipts/%E0%A4%A`) is an unknown route, 404 `ROUTE_NOT_FOUND`, and the process stays up (DR-9). If the receipt cannot be read for any other reason: 500 `STORAGE_FAILURE`.
 
 ### R7 `POST /api/ratings` Rate an item (stretch, SHOULD)
 
@@ -192,7 +193,7 @@ Success: **201 Created**:
 | `rating.createdAt` | string | ISO 8601 UTC |
 | `averageRating` | string | new average over all ratings of the item, 1 decimal place, half up (`4.5`) |
 
-Errors: 400 `VALIDATION_FAILED` / `INVALID_JSON`, 404 `ITEM_NOT_FOUND`, 413, 500 `STORAGE_FAILURE`, plus the content-type error (pending ODP-6). The UI placement of the control that calls this route is **pending ODP-7** (section 3, R2).
+Errors: 400 `VALIDATION_FAILED` / `INVALID_JSON`, 404 `ITEM_NOT_FOUND`, 413, 500 `STORAGE_FAILURE`, 400 `UNSUPPORTED_MEDIA_TYPE` (non-JSON content type; DR-29). The UI control that calls this route is on each search result row (section 3, R2; DR-30).
 
 ## 5. Status codes
 
@@ -203,12 +204,12 @@ Errors: 400 `VALIDATION_FAILED` / `INVALID_JSON`, 404 `ITEM_NOT_FOUND`, 413, 500
 | 400 | Field validation failed | `VALIDATION_FAILED` |
 | 400 | Body is not valid JSON or not a JSON object | `INVALID_JSON` |
 | 404 | Unknown item | `ITEM_NOT_FOUND` |
-| 404 | Unknown order (and malformed receipt ID, provisional, pending ODP-8) | `ORDER_NOT_FOUND` |
-| 404 | Unknown route or method | `ROUTE_NOT_FOUND` |
+| 404 | Unknown order (no order record, or a malformed receipt ID; DR-5, DR-31) | `ORDER_NOT_FOUND` |
+| 404 | Unknown route or method, foreign `Host` or `Origin`, or a path that cannot be decoded (DR-6, DR-9) | `ROUTE_NOT_FOUND` |
 | 409 | Name already exists (trimmed, case-insensitive) | `DUPLICATE_NAME` |
 | 409 | Quantity above stock, including stock 0 | `INSUFFICIENT_STOCK` |
+| 400 | API write without a JSON content type (400, not 415; DR-29) | `UNSUPPORTED_MEDIA_TYPE` |
 | 413 | Body over 10,240 bytes | `PAYLOAD_TOO_LARGE` |
-| 415 (provisional, **pending ODP-6**; alternative 400) | API write without a JSON content type | `UNSUPPORTED_MEDIA_TYPE` |
 | 500 | Data file or receipt could not be written or read, or any unexpected error | `STORAGE_FAILURE` |
 
 ## 6. Uniform error body and validation
@@ -227,7 +228,7 @@ Every API error, and the JSON error from R6, has exactly this shape and `Content
 | `error.field` | string from the closed field list | only for `VALIDATION_FAILED` |
 | `error.rule` | string from the closed rule list | only for `VALIDATION_FAILED` |
 
-Reason codes: `VALIDATION_FAILED`, `INVALID_JSON`, `UNSUPPORTED_MEDIA_TYPE` (status pending ODP-6), `ITEM_NOT_FOUND`, `ORDER_NOT_FOUND`, `ROUTE_NOT_FOUND`, `DUPLICATE_NAME`, `INSUFFICIENT_STOCK`, `PAYLOAD_TOO_LARGE`, `STORAGE_FAILURE`.
+Reason codes: `VALIDATION_FAILED`, `INVALID_JSON`, `UNSUPPORTED_MEDIA_TYPE` (status 400, DR-29), `ITEM_NOT_FOUND`, `ORDER_NOT_FOUND`, `ROUTE_NOT_FOUND`, `DUPLICATE_NAME`, `INSUFFICIENT_STOCK`, `PAYLOAD_TOO_LARGE`, `STORAGE_FAILURE`.
 
 Fixed messages (the only text ever sent as `message`):
 
@@ -257,7 +258,7 @@ Fields: `name`, `category`, `description`, `price`, `stock`, `itemId`, `quantity
 | `max_80_characters` | must be at most 80 characters | `name` |
 | `max_40_characters` | must be at most 40 characters | `category` |
 | `max_500_characters` | must be at most 500 characters | `description` |
-| `no_control_characters` | must not contain control characters | `name`, `category`, `description` |
+| `no_control_characters` | must not contain control characters | `name`, `category`, `description` (also covers unpaired surrogates, DR-19; the message wording is unchanged) |
 | `must_be_plain_decimal_0_to_1000` | must be a plain decimal with at most 2 decimal places between 0.00 and 1000.00 | `price` (missing, wrong type, or bad value) |
 | `must_be_whole_number_0_to_10000` | must be a whole number from 0 to 10000 | `stock` |
 | `must_be_whole_number_1_to_20` | must be a whole number from 1 to 20 | `quantity` |
@@ -270,20 +271,20 @@ Fields: `name`, `category`, `description`, `price`, `stock`, `itemId`, `quantity
 | Name | required after trimming; at most 80 characters | 80 accepted, 81 rejected |
 | Category | required after trimming; at most 40 characters | 40 accepted, 41 rejected |
 | Description | optional; at most 500 characters; empty or whitespace-only counts as missing | 500 accepted, 501 rejected |
-| Price | plain decimal string, `digits` or `digits.d` or `digits.dd`, 0.00 to 1000.00 inclusive | `0`, `0.00`, `5.10`, `1000`, `1000.00` accepted; `1000.01`, `-1`, `1e2`, `1,000`, `$5`, `5.123`, `5.`, `.5`, `abc`, empty rejected; no rounding; no sign |
+| Price | string matching `^[0-9]{1,4}(\.[0-9]{1,2})?$`, then at most 100000 cents (0.00 to 1000.00 inclusive); numeric strings are not trimmed (DR-8) | `0`, `0.00`, `5.10`, `1000`, `1000.00` accepted; `1000.01`, `-1`, `1e2`, `1,000`, `$5`, `5.123`, `5.`, `.5`, `abc`, empty, `01000.00` (5 integer digits), a leading or trailing space rejected; no rounding; no sign |
 | Stock | whole number 0 to 10000 inclusive | `0`, `10000` accepted; `-1`, `10001`, `2.5`, `abc` rejected |
 | Order quantity | whole number 1 to 20 inclusive and not above stock | `1`, `20` accepted; `0`, `-1`, `1.5`, `21`, `abc` rejected with 400; above stock rejected with 409 |
 | Rating value | whole number 1 to 5 inclusive | `0`, `6`, `3.5`, `abc` rejected |
 | Request body | at most 10,240 bytes | larger gives 413 |
 | Search term `q` | trimmed; no separate length limit (see assumption D2) | never an error |
-| Order ID in receipt URL | `ORD-` plus 4 or more digits | otherwise treated per ODP-8 |
+| Order ID in receipt URL | `^ORD-[0-9]{4,12}$` | otherwise 404 `ORDER_NOT_FOUND` (DR-8, DR-31) |
 
 Rules common to the fields:
-- Whole-number fields (`stock`, `quantity`, `value`) accept a JSON integer or a string of ASCII digits only. Any other type or text (decimal point, sign, exponent, spaces, separators, `null`) is rejected. Values must be safe integers.
+- Whole-number fields (`stock`, `quantity`, `value`) accept a JSON integer (a safe integer) or a string matching `^[0-9]{1,9}$` (ASCII digits, written `[0-9]`, not `\d`), then a range check. Leading zeros are allowed and the value is range-checked (`0005` is 5). Any other type or text (decimal point, sign, exponent, spaces, separators, `null`, more than 9 digits) is rejected. Numeric strings are never trimmed (DR-8).
 - `price` accepts only a JSON string. A JSON number is rejected, which avoids float parsing and silent rounding. It is converted to integer cents by string handling.
-- Text fields are trimmed (leading and trailing whitespace) before the required check, length check, duplicate check and storage. Inner characters are never changed. Length counts Unicode code points (see assumption D1).
-- Control characters (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F, including tab and newline) are rejected after trimming. Printable text including `<`, `>`, `*`, `|`, `&`, quotes and backticks is accepted and stored unchanged.
-- Duplicate names compare the trimmed value, case-insensitive.
+- Text fields are checked in this order: control characters and unpaired surrogates on the raw submitted string first, then trim (leading and trailing whitespace), then the required, length and duplicate checks, then storage (DR-4, DR-19). Inner characters are never changed. Length counts Unicode code points (see assumption D1).
+- Control characters (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F, including tab and newline) and unpaired surrogates are rejected on the raw string, so `"Monstera\n"`, `"\tMonstera"` and `"Monstera\u0000"` are all rejected with `no_control_characters`. Printable text including `<`, `>`, `*`, `|`, `&`, quotes and backticks is accepted and stored unchanged. Unpaired surrogates are detected with a regular expression (`lib` is ES2022, so `isWellFormed` is not used).
+- Duplicate names and search terms compare the folded value: `trim()`, `normalize('NFC')`, then `toLowerCase()` (locale-independent). Stored text stays as submitted (trimmed). Name-keyed lookups use `Map` or `Set`, never plain objects, so names such as `__proto__`, `constructor` and `toString` are ordinary names (DR-17).
 
 ## 7. Output formats
 
@@ -305,7 +306,7 @@ Average of all ratings of an item, displayed with 1 decimal place, rounded half 
 | none | n/a | `No ratings yet` |
 
 ### 7.4 Missing values
-A missing description renders `Not Found` in pages. In JSON it is `null`. An item with no ratings renders `No ratings yet`. An empty search renders `No plants found`.
+A missing description renders `Not Found` in pages and in the receipt Description row (DR-34). In JSON it is `null`. An item with no ratings renders `No ratings yet`. An empty search renders `No plants found`.
 
 ## 8. HTML-escaping rules
 
@@ -320,11 +321,11 @@ A missing description renders `Not Found` in pages. In JSON it is `null`. An ite
 | `"` | `&quot;` |
 | `'` | `&#39;` |
 
-3. Escaped user strings: item name, category, description, the echoed search term (in the `value` attribute and anywhere else shown), order item name, and any other text that originated from a request.
-4. All HTML attributes are written with double quotes. User text is never placed in an unquoted attribute, in an event-handler attribute, in a `style` attribute, in a `<script>` block, or in a URL. Links are built only from validated system IDs (`ITM-nnnn`, `ORD-nnnn`).
+3. Escaped user strings: item name, category, description, the echoed search term (in the `value` attribute and anywhere else shown), order item name, and any other text that originated from a request. System IDs (`data-item-id`, `qty-ITM-...`) also pass through `escapeHtml` as defence in depth, because data file values re-enter pages (DR-7).
+4. All HTML attributes are written with double quotes. User text is never placed in an unquoted attribute, in an event-handler attribute, in a `style` attribute, in a `<script>` block, or in a URL. Links are built only from validated system IDs (`ITM-` or `ORD-` plus 4 to 12 digits).
 5. Error pages show only the fixed `message` (still passed through `escapeHtml`) and never echo the request path or input.
-6. The client script writes server text with `textContent` only. The one link it creates uses `receiptUrl` from the server, set through `setAttribute` or the `href` property.
-7. Pages carry `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'` and `X-Content-Type-Options: nosniff` (NFR-2). No inline script or style is used. Pages need no styles beyond what is allowed; any stylesheet is not required by the requirements and is not defined here.
+6. The client script writes server text with `textContent` only. The one link it creates uses `receiptUrl` from the server, set through `setAttribute` or the `href` property, and only when `receiptUrl` matches `^/receipts/ORD-[0-9]{4,12}$`; otherwise the script shows a fixed text (DR-25).
+7. Pages carry `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` (DR-3; `connect-src 'self'` lets the client script call the API) and `X-Content-Type-Options: nosniff` (NFR-2). No inline script or style is used. Pages need no styles beyond what is allowed; any stylesheet is not required by the requirements and is not defined here.
 8. Example: name `<img src=x onerror=alert(1)>` is rendered as `&lt;img src=x onerror=alert(1)&gt;`. No executable element is created (NFR-1).
 9. JSON responses carry `Content-Type: application/json; charset=utf-8` and `nosniff`, and are not HTML-escaped. The receipt route returns `text/plain` with `nosniff`, so a browser never interprets it as HTML.
 
@@ -342,17 +343,19 @@ Template:
 | Order ID | ORD-0001 |
 | Date | 2026-12-16T09:30:00.000Z |
 | Item | Monstera |
+| Description | Glossy leaves |
 | Quantity | 2 |
 | Unit price | $12.50 |
 | Total | $25.00 |
 ```
 
 Rules:
-- Required content (FR-13): order ID, item name, quantity, unit price, total, timestamp. Nothing else is added.
+- Required content (FR-13): order ID, item name, quantity, unit price, total, timestamp, plus the item description from the order's description snapshot (DR-34). Nothing else is added.
 - Unit price and total use the money format in 7.1. Total equals unit price times quantity in integer cents (FR-11).
-- Only user-supplied text (the item name) is Markdown-escaped. System values (order ID, timestamp, quantity, money) come from validated data and are written as is.
+- Only user-supplied text (the item name and the description) is Markdown-escaped. System values (order ID, timestamp, quantity, money) come from validated data and are written as is.
 - Markdown escaping: a backslash is placed before each of these characters: `\` `` ` `` `*` `_` `{` `}` `[` `]` `(` `)` `<` `>` `#` `+` `-` `.` `!` `|` `~` `&`. Control characters cannot occur because input rejects them, so a value can never break out of its table cell.
-- Any value that is absent renders as `Not Found`. The receipt never contains `undefined`, `null`, `NaN` or `[object Object]`. With the current fields every value is required, so `Not Found` appears only if a stored record is incomplete.
+- The description is optional: when the item had no description the Description cell reads `Not Found`. Any other absent value would also render `Not Found`. The receipt never contains `undefined`, `null`, `NaN` or `[object Object]` produced by the program; an item may legitimately be named `null`, so the content check compares the escaped expected values instead of scanning for tokens (DR-22).
+- If the receipt file is missing for an existing order, the same text is regenerated from the order record when the receipt is viewed (DR-28).
 - The receipt never contains file paths or secrets.
 
 Example with an item named `**x** | <b>Fern</b>`, quantity 1, price 1000.00, order ORD-0002:
@@ -365,6 +368,7 @@ Example with an item named `**x** | <b>Fern</b>`, quantity 1, price 1000.00, ord
 | Order ID | ORD-0002 |
 | Date | 2026-12-16T10:05:30.000Z |
 | Item | \*\*x\*\* \| \<b\>Fern\</b\> |
+| Description | Not Found |
 | Quantity | 1 |
 | Unit price | $1000.00 |
 | Total | $1000.00 |
@@ -458,10 +462,10 @@ Body `{ "name": ` with `Content-Type: application/json`:
 { "error": { "reason": "INVALID_JSON", "message": "The request body must be valid JSON." } }
 ```
 
-### 10.9 Non-JSON write (provisional, pending ODP-6)
-`POST /api/items` with `Content-Type: application/x-www-form-urlencoded`. Provisional status 415 (alternative 400); the reason code and message are fixed either way:
+### 10.9 Non-JSON write (400, DR-29)
+`POST /api/items` with `Content-Type: application/x-www-form-urlencoded` (or `text/plain`). The check runs before any mutation:
 ```http
-HTTP/1.1 415 Unsupported Media Type
+HTTP/1.1 400 Bad Request
 Content-Type: application/json; charset=utf-8
 
 { "error": { "reason": "UNSUPPORTED_MEDIA_TYPE", "message": "API writes must use JSON." } }
@@ -483,13 +487,14 @@ X-Content-Type-Options: nosniff
 | Order ID | ORD-0001 |
 | Date | 2026-12-16T09:30:00.000Z |
 | Item | Monstera |
+| Description | Not Found |
 | Quantity | 2 |
 | Unit price | $12.50 |
 | Total | $25.00 |
 ```
 
-### 10.11 Unknown or malformed receipt ID (provisional, pending ODP-8)
-`GET /receipts/ORD-9999` (unknown) and `GET /receipts/..%2Fshop.json` (malformed) both return, under the recommended option (a):
+### 10.11 Unknown or malformed receipt ID (404, DR-31)
+`GET /receipts/ORD-9999` (unknown, no order record) and `GET /receipts/..%2Fshop.json` (malformed) both return the identical response:
 ```http
 HTTP/1.1 404 Not Found
 Content-Type: application/json; charset=utf-8
@@ -497,7 +502,7 @@ Content-Type: application/json; charset=utf-8
 { "error": { "reason": "ORDER_NOT_FOUND", "message": "The order was not found." } }
 ```
 
-### 10.12 Rate an item (201; route fixed, UI placement pending ODP-7)
+### 10.12 Rate an item (201; the UI control is on each search result row, DR-30)
 Existing ratings 5, request value 4:
 ```http
 POST /api/ratings HTTP/1.1
@@ -524,16 +529,20 @@ Content-Type: application/json; charset=utf-8
 { "error": { "reason": "STORAGE_FAILURE", "message": "The data could not be saved." } }
 ```
 
-## 11. Pending details
+## 11. Resolved details
 
-| Detail | Pending | Provisional shown above |
+Nothing is pending. Each point that was provisional is now decided.
+
+| Detail | Decision | Applied in |
 |---|---|---|
-| Status for a non-JSON API write (R4, R5, R7) | ODP-6 | 415 `UNSUPPORTED_MEDIA_TYPE` (alternative 400) |
-| Malformed or unknown receipt ID (R6) | ODP-8 | both 404 `ORDER_NOT_FOUND`, same body |
-| Where rating is submitted in the UI (R2 row control; R7 route itself is fixed) | ODP-7 | a per-row control on search results |
-| Mid-order failure handling and a missing receipt file for an existing order (R5, R6) | ODP-5 | 500 `STORAGE_FAILURE`; internal write order not part of the contract |
+| Status for a non-JSON API write (R4, R5, R7) | 400 `UNSUPPORTED_MEDIA_TYPE` (not 415), DR-29 | sections 2, 5, 6.1, 10.9 |
+| Malformed or unknown receipt ID (R6) | both 404 `ORDER_NOT_FOUND`, same body, DR-31; also 404 when there is no order record, DR-5 | R6, 5, 10.11 |
+| Where rating is submitted in the UI | a rating form on each search result row, DR-30 | R2 |
+| Mid-order failure and a missing receipt file for an existing order | receipt first then data file, orphan removed best effort, missing file regenerated on view, DR-28 | R5, R6, 9 |
+| Client script and no-script users | script allowed, `<noscript>` notice on both pages, DR-32 | R1, R2 |
+| Receipt description and `Not Found` | Description row added, DR-34 | 7.4, 9, 10.10 |
 
-ODP-2 (how NFR-8 is measured) and ODP-4 (missing file and `.corrupt` backup policy) do not change any route, schema or status in this document.
+ODP-2 (how NFR-8 is measured, DR-26) and ODP-4 (missing file and backup policy, DR-27) do not change any route, schema or status in this document.
 
 ## 12. Assumptions made by this design (not requirements)
 - D1. "Characters" for length limits are counted as Unicode code points after trimming.
@@ -545,6 +554,8 @@ ODP-2 (how NFR-8 is measured) and ODP-4 (missing file and `.corrupt` backup poli
 - D7. Only one validation error (the first failing field) is returned per request.
 - D8. `ROUTE_NOT_FOUND` also covers a known path with an unsupported method; no 405 is used.
 - D9. `GET /assets/client.js` is the script path; `architecture.md` left the path open.
+- D10. There is no restock path. Items cannot be edited (Q2), the same name cannot be added again (FR-3) and stock-0 items are hidden from search (OQ-7), so a sold-out plant stays on the Add Item list only and its name stays reserved. Accepted and documented (DR-36).
+- D11. One server process per data directory. Two instances sharing a directory would have separate snapshots and write queues (design review D-2); the README documents this.
 
 ## 13. Route-to-requirement traceability
 
@@ -566,4 +577,47 @@ ODP-2 (how NFR-8 is measured) and ODP-4 (missing file and `.corrupt` backup poli
 | NFR-4 | R4, R5, R7 (413 and JSON-only writes) |
 | NFR-5 | R6 (ID pattern before any path is built) |
 | NFR-6 | section 6.1 leak rules |
-| NFR-14, NFR-15 | R1, R2 (plain HTML, labelled fields) |
+| NFR-14, NFR-15 | R1, R2 (plain HTML, labelled fields); NFR-14 is verified by the manual browser checklist in `verification.md` (DR-35) |
+
+## 14. Change log (design review)
+
+Source: `design-review.md`. Every `DR-n` is cited once below.
+
+| DR | Change in this document |
+|---|---|
+| DR-1 | No API change (storage read failure surfaces as the existing 500 `STORAGE_FAILURE`; section 4 R6 notes it) |
+| DR-2 | Order IDs never reused after a restart or a lost data file (section 1) |
+| DR-3 | CSP adds `connect-src 'self'` and `frame-ancestors 'none'` (section 8 item 7) |
+| DR-4 | Control characters checked on the raw string before trimming (section 6.3) |
+| DR-5 | R6 serves a receipt only for an order with a record; 404 otherwise (R6, section 5) |
+| DR-6 | `Host` and `Origin` checks, content-type check before mutation, no CORS (sections 2, 5) |
+| DR-7 | System IDs also escaped in pages as defence in depth (section 8 item 3) |
+| DR-8 | Digit-bounded whole numbers and price, ID patterns `[0-9]{4,12}` (sections 1, 6.3, R6) |
+| DR-9 | Undecodable path is 404 `ROUTE_NOT_FOUND`; catch-all on the request path (sections 2, 5, R6) |
+| DR-10 | No API change (rename retry is internal to storage; architecture only) |
+| DR-11 | No API change (backup rules are internal to storage; architecture only) |
+| DR-12 | R5 notes that an orphan receipt is overwritten by the next order with the same ID |
+| DR-13 | No API change (client script tests; architecture only) |
+| DR-14 | R2 now cites FR-5 and OQ-7 for the empty query; `requirements.md` Q13 erratum is routed by the orchestrator |
+| DR-15 | No change here (section 7.3 already applies 1 decimal place and no thousands separator); `requirements.md` erratum routed by the orchestrator |
+| DR-16 | No API change (startup and shutdown are internal to `server.ts`; architecture only) |
+| DR-17 | Folded duplicate and search key; `Map` or `Set`; objects built field by field (sections 1, 3 R2, 6.3) |
+| DR-18 | Search sorted by folded name in code-unit order, ties by item ID (R2) |
+| DR-19 | Unpaired surrogates rejected under `no_control_characters` (sections 6.2, 6.3) |
+| DR-20 | `maxlength` values come from shared constants (R1); the single-source item identity is architecture only |
+| DR-21 | Shape validation before the queue, state checks inside it (sections 2, R4) |
+| DR-22 | Receipt content check compares expected values; an item may be named `null` (section 9) |
+| DR-23 | No API change (toolchain; listed for planning) |
+| DR-24 | No API change (rating average computation is internal) |
+| DR-25 | Client script writes the receipt link only for a matching `receiptUrl` (R2, section 8 item 6) |
+| DR-26 | No API change (performance test method) |
+| DR-27 | No API change (missing and corrupt file policy is internal to storage) |
+| DR-28 | R5 write order and failure behaviour; R6 regenerates a missing receipt; section 9 (R5, R6, 9, 11) |
+| DR-29 | Non-JSON write is 400 `UNSUPPORTED_MEDIA_TYPE`, not 415 (sections 2, 5, 6.1, R4, R5, R7, 10.9) |
+| DR-30 | Rating form on each search result row (R2, R7) |
+| DR-31 | Malformed and unknown receipt IDs both 404 with the same body (R6, sections 5, 10.11) |
+| DR-32 | `<noscript>` notice on R1 and R2; script allowed (R1, R2) |
+| DR-33 | No API change (diagnostics go to stderr through the injected `Logger`; architecture only) |
+| DR-34 | Description row added to the receipt (sections 7.4, 9, 10.10) |
+| DR-35 | NFR-14 verified by the manual browser checklist (section 13) |
+| DR-36 | No restock path documented (section 12 D10) |
