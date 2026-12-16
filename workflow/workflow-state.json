@@ -1,0 +1,11 @@
+{
+  "workflowId": "LEAF-001",
+  "currentStage": "intake",
+  "status": "NOT_STARTED",
+  "approvedStages": [],
+  "artifacts": {},
+  "decisions": [],
+  "risks": [],
+  "blockers": [],
+  "updatedAt": null
+}
