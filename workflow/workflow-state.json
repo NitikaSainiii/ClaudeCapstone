@@ -1,15 +1,17 @@
 {
   "workflowId": "LEAF-001",
-  "currentStage": "architecture",
+  "currentStage": "api-design",
   "status": "IN_PROGRESS",
-  "approvedStages": ["intake", "requirements"],
+  "approvedStages": ["intake", "requirements", "architecture"],
   "artifacts": {
     "intake": "docs/LEAF-001/intake-summary.md",
-    "requirements": "docs/LEAF-001/requirements.md"
+    "requirements": "docs/LEAF-001/requirements.md",
+    "architecture": "docs/LEAF-001/architecture.md"
   },
   "decisions": [
     { "date": "2026-12-16", "stage": "intake", "decision": "Intake summary approved by human (\"ok good\")" },
-    { "date": "2026-12-16", "stage": "requirements", "decision": "requirements.md approved by human; OQ-4 = 409 for oversell, OQ-7 = stock-0 items hidden from search; OQ-1..3, 5, 6, 8..11 left open" }
+    { "date": "2026-12-16", "stage": "requirements", "decision": "requirements.md approved by human; OQ-4 = 409 for oversell, OQ-7 = stock-0 items hidden from search; OQ-1..3, 5, 6, 8..11 left open" },
+    { "date": "2026-12-16", "stage": "architecture", "decision": "architecture.md approved by human after applying ODP-1 (rating shown with 1 decimal) and ODP-3 (no thousands separator); ODP-2 and ODP-4..8 deferred to design review" }
   ],
   "risks": [],
   "blockers": [],
