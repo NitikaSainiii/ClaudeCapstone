@@ -7,7 +7,7 @@ description: 'Playbook for turning the LEAF-001 user story into an intake summar
 
 ## Steps
 1. Restate the story in one paragraph; list actors, goals, assumptions, risk flags.
-2. Ask clarifying questions before writing: group by scope, inputs, outputs, errors, security, non-functional. Number them and give a recommended default (seed answers: `IMPLEMENTATION_PLAN.md` §12). The human decides.
+2. Ask clarifying questions before writing, using the fixed wording, numbering and options in `questions.md` in this folder. Do not reword, renumber or add questions. The human decides.
 3. Write each requirement as testable; quantify vague words; use MUST, SHOULD, MAY consistently.
 4. No design or implementation detail.
 

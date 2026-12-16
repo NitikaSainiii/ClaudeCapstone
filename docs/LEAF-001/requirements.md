@@ -1,0 +1,218 @@
+# LEAF-001 Requirements
+
+Keywords: MUST = mandatory; SHOULD = expected unless a documented reason exists; MAY = optional.
+
+Sources: `user-story.md` (story), `.claude/skills/requirements-analysis/questions.md` (Q1 to Q29, recorded answers), `AGENTS.md` and `.claude/rules/` (rules). Every requirement cites its source. Anything not covered by those sources is listed in section 6 as an open question and is not part of any requirement.
+
+## 1. Overview
+A small plant-shop web app for a single local shop owner. The owner adds plants (name, category, price, stock, optional description) on one page that also lists them, searches by name or category, orders one item per order (which reduces stock), and receives a Markdown receipt for each order. Stretch: rate an item 1 to 5 and show the average on search results. Data is kept in a local JSON file.
+
+Terms: "item" = a plant record. "Validation error" = a request rejected for invalid input. Amounts are shown as `$` plus 2 decimals (for example `$12.50`).
+
+## 2. Clarifications log
+| # | Question | Answer | Decider |
+|---|---|---|---|
+| Q1 | Login or roles? | None, single local owner | default accepted (human) |
+| Q2 | Edit or delete items? | Out of scope, add only | default accepted (human) |
+| Q3 | Duplicate item names? | Reject, case-insensitive, trimmed | default accepted (human) |
+| Q4 | Search scope? | One box matching name or category, partial, case-insensitive | default accepted (human) |
+| Q5 | Is an order stored as a record? | Yes, with a sequential ID (`ORD-0001`), global and never reused | default accepted (human) |
+| Q6 | Money representation and display? | Integer cents internally, shown with 2 decimals and a `$` prefix | default accepted (human) |
+| Q7 | Is rating included? | Yes, optional, whole numbers 1 to 5 (SHOULD) | default accepted (human) |
+| Q8 | Concurrent orders for the last item? | Serialise writes; second order rejected with the insufficient-stock message | default accepted (human) |
+| Q9 | Maximum lengths? | Name 80, category 40, description 500; name and category required after trimming; empty description counts as missing | default accepted (human) |
+| Q10 | Receipt storage? | `data/receipts/<orderId>.md`, git-ignored | default accepted (human) |
+| Q11 | Price and quantity caps: confirm or change? | Confirm caps: price 0.00 to 1000.00; stock 0 to 10000; order quantity 1 to 20 and never above stock | human |
+| Q12 | Can one item be rated repeatedly? | Yes, average over all ratings | default accepted (human) |
+| Q13 | Empty search query? | List all items | default accepted (human) |
+| Q14 | Are quantity 0 and price 0 allowed when adding an item? | Yes | default accepted (human) |
+| Q15 | Is the receipt viewable in the UI? | Confirmation with order ID and a link to view the receipt as plain text; no download or print | default accepted (human) |
+| Q16 | Order quantity at least 1? | Yes, whole number | default accepted (human) |
+| Q17 | Can one order contain several items, or one item per order? | One item per order | human |
+| Q18 | Does the owner need to view order history? | No | default accepted (human) |
+| Q19 | Price input format? | Plain decimal, at most 2 decimal places; reject exponents, separators, symbols, extra decimals; no silent rounding | default accepted (human) |
+| Q20 | Control characters, HTML or Markdown characters in text fields? | Accept printable text, reject control characters, escape on output, do not strip on input | default accepted (human) |
+| Q21 | Timestamp format? | ISO 8601 UTC | default accepted (human) |
+| Q22 | Sorting? | Add Item list newest first; search results by name A to Z, case-insensitive | default accepted (human) |
+| Q23 | Error body and HTTP statuses? | Uniform JSON with a stable `reason` code and fixed message naming the field and rule, never echoing raw input; 400 validation, 404 unknown item or order, 409 oversell or duplicate name, 500 storage failure | default accepted (human) |
+| Q24 | When the data file is corrupt, what happens on the next write? | Keep a .corrupt backup | human |
+| Q25 | Network binding? | 127.0.0.1 only, configurable port | default accepted (human) |
+| Q26 | Body size and content type? | Max 10 KB (413 otherwise), JSON for API writes; HTML responses carry a Content-Security-Policy and `X-Content-Type-Options: nosniff` | default accepted (human) |
+| Q27 | Scale and speed? | Up to 1,000 items and 10,000 orders; search under 200 ms, page load under 500 ms locally | default accepted (human) |
+| Q28 | Browsers and accessibility? | Current Chrome, Edge, Firefox; plain accessible HTML with labelled fields; no JS frameworks | default accepted (human) |
+| Q29 | Quality thresholds? | 90% line and branch coverage, `npm audit` high clean, Node 20 and 22 in CI, every FR/NFR traced to a test | default accepted (human) |
+
+## 3. Functional requirements
+
+### Add Item
+**FR-1 Add an item (MUST).** The system MUST let the owner add an item with name, category, price, stock quantity and an optional description. Source: story AC1.
+- Given the Add Item page, When the owner submits name "Monstera", category "Indoor", price "12.50", stock "5" and no description, Then the item is saved and appears in the list on the same page with price `$12.50` and stock 5.
+- Given a saved item, When the app is restarted, Then the item is still present with identical values.
+
+**FR-2 Validate item input (MUST).** The system MUST validate every field before any write and reject invalid input without changing stored data. Source: story Constraints, Q9, Q11, Q14, Q19, Q20, `plant-shop.md`, `security.md`.
+- Name: required after trimming; at most 80 characters. Category: required after trimming; at most 40 characters. Description: optional; at most 500 characters; an empty description counts as missing.
+- Price: plain decimal, at most 2 decimal places, 0.00 to 1000.00 inclusive. Given "1000.01", "-1", "1e2", "1,000", "$5", "5.123" or "abc", Then the request is rejected and nothing is saved. Given "0" or "5.10", Then it is accepted with no rounding.
+- Stock: whole number 0 to 10000 inclusive. Given "2.5", "-1", "10001" or "abc", Then the request is rejected. Given "0", Then it is accepted.
+- Text fields containing control characters MUST be rejected. Printable text including `<`, `>`, `*`, `|` and backticks MUST be accepted and stored unchanged.
+- Given a name of 81 characters, Then it is rejected; given 80, Then it is accepted (same boundary rule for category 40/41 and description 500/501).
+
+**FR-3 Reject duplicate names (MUST).** Source: Q3, Q23. Given an item named "Monstera" exists, When the owner adds " monstera " (any case, surrounding spaces), Then the request is rejected with the duplicate-name error (409) and the item count is unchanged.
+
+**FR-4 List items on the Add Item page (MUST).** Source: story AC1, Q22. Given N saved items, When the Add Item page loads, Then all N items are listed newest first, each showing name, category, price, stock and description (or `Not Found` if missing).
+
+### Search
+**FR-5 Search by name or category (MUST).** Source: story AC2, Q4, Q13, Q22, OQ-7 (decided by human). Given items exist, When the owner searches for a term, Then the results contain exactly the items with stock above 0 whose name or category contains the term, ignoring case, ordered by name A to Z, case-insensitive.
+- Given items "Monstera" (Indoor) and "Cactus" (Desert), both with stock above 0, When searching "mon", Then only Monstera is returned. When searching "DESERT", Then only Cactus is returned.
+- Given an empty query, Then all items with stock above 0 are listed.
+- Items with stock 0 MUST NOT appear in search results (they still appear on the Add Item list, FR-4). Given "Monstera" with stock 0 and "Cactus" with stock 2, When searching "mon", Then no results are returned and the "No plants found" message is shown (FR-7); When searching with an empty query, Then only Cactus is returned.
+
+**FR-6 Show all details and missing fields (MUST).** Source: story AC2, `plant-shop.md`. Each search result MUST show name, category, price, stock, description and average rating. Given an item with no description, Then the description is shown as `Not Found`. Given an item with no ratings, Then the average rating is shown as `No ratings yet`.
+
+**FR-7 No match message (MUST).** Source: story AC2, `plant-shop.md`. Given no item matches the query, When the search runs, Then the page shows the text "No plants found" and no result rows.
+
+### Orders
+**FR-8 Place an order (MUST).** Source: story AC3, Q5, Q17, Q21. From a search result the owner MUST be able to order a quantity of that one item (one item per order).
+- Given an item with stock 5 and price 12.50, When the owner orders quantity 2, Then an order is stored with item, quantity 2, unit price, total 2500 cents, an ISO 8601 UTC timestamp and a sequential ID of the form `ORD-0001`, and the item's stock becomes 3.
+- Order IDs MUST be unique and MUST NOT be reused, including after restart.
+
+**FR-9 Validate order quantity and reject oversell (MUST).** Source: story AC3, Q11, Q16, Q23, OQ-4 and OQ-7 (decided by human). Quantity MUST be a whole number from 1 to 20 and MUST NOT exceed the item's available stock.
+- Given stock 3, When ordering 4 (in range 1 to 20 but above stock), Then the order is rejected with HTTP 409 and a clear insufficient-stock message, stock stays 3 and no order or receipt is created.
+- Given quantity "0", "-1", "1.5", "21" or "abc", Then the request is rejected and nothing changes.
+- Given an item with stock 0, When an order for quantity 1 is sent directly through the API, Then it is rejected with HTTP 409 and the insufficient-stock message, and no order or receipt is created.
+- Given an unknown item ID, Then the response is 404.
+- Given stock 3, When ordering exactly 3, Then it is accepted and stock becomes 0.
+
+**FR-10 Serialise concurrent orders (MUST).** Source: Q8, `plant-shop.md`. Given an item with stock 1, When two order requests for quantity 1 arrive at the same time, Then exactly one succeeds, the other is rejected with the insufficient-stock message, stock is 0 and exactly one order exists.
+
+**FR-11 Order total (MUST).** Source: story AC3, Q6, Q11. The total MUST equal unit price in cents times quantity, computed in integer cents. Given price 1000.00 and quantity 20, Then the total is 2000000 cents.
+
+**FR-12 Order confirmation (MUST).** Source: Q15, Q18. After a successful order the UI MUST show a confirmation containing the order ID and a link to view the receipt. There is no order-history page.
+
+### Receipts
+**FR-13 Generate a receipt (MUST).** Source: story AC4, Q10, `plant-shop.md`. Each successful order MUST produce a Markdown receipt stored at `data/receipts/<orderId>.md` containing order ID, item name, quantity, unit price, total and timestamp.
+- Given order ORD-0001 for 2 x Monstera at `$12.50`, Then the receipt contains `ORD-0001`, `Monstera`, `2`, `$12.50`, `$25.00` and the ISO 8601 UTC timestamp.
+- Markdown special characters in user-supplied text MUST be escaped (rule: `plant-shop.md`, `security.md`). Given an item named `**x**`, Then the receipt shows it as literal text, not bold.
+- Missing optional fields in a receipt MUST render as `Not Found` (rule: `plant-shop.md`).
+
+**FR-14 View a receipt (MUST).** Source: Q15. Given an existing order, When the owner opens the receipt link, Then the receipt is returned as plain text. There is no download or print feature.
+
+### Ratings (stretch)
+**FR-15 Rate an item (SHOULD).** Source: story AC5, Q7, Q12. The system SHOULD let the owner rate an item with a whole number from 1 to 5 inclusive. Given rating "0", "6", "3.5" or "abc", Then it is rejected and nothing changes. Repeat ratings of the same item are allowed and each is stored.
+
+**FR-16 Show the average rating (SHOULD).** Source: story AC5, Q12. Given an item with ratings 5 and 4, When it appears in search results, Then it shows an average of 4.5. The average is over all ratings of the item.
+
+### Storage and errors
+**FR-17 Persist data in a local JSON file (MUST).** Source: story Constraints. Items, orders, ratings and the order sequence MUST persist in a local JSON file across restarts.
+
+**FR-18 Missing or corrupt data file (MUST).** Source: story Constraints, Q24, `plant-shop.md`.
+- Given no data file exists or the data file is corrupt, When the app starts, Then it starts empty and does not crash.
+- Given a corrupt data file, When the next write happens, Then a `.corrupt` backup of the corrupt file is kept.
+
+**FR-19 Uniform error responses (MUST).** Source: Q23, Q26, `security.md`. Every API error MUST be JSON containing a stable `reason` code and a fixed message template that names the field and rule. Statuses: 400 validation, 404 unknown item or order, 409 oversell or duplicate name, 413 body over 10 KB, 500 storage failure. Messages MUST NOT contain raw user input, file paths, stack traces or secrets. Given a request with name `<script>` that fails validation, Then the response body does not contain `<script>`.
+
+**FR-20 Money display (MUST).** Source: Q6, `AGENTS.md`. All amounts shown in the UI and receipts MUST be formatted as `$` followed by the value with exactly 2 decimals (for example `$0.00`, `$12.50`).
+
+## 4. Non-functional requirements
+
+### Security
+**NFR-1 Output escaping (MUST).** Source: Q20, `security.md`. Every user-supplied string rendered in HTML MUST be HTML-escaped. Given an item name `<img src=x onerror=alert(1)>`, When listed or searched, Then the page source contains the escaped text and no executable element is created.
+
+**NFR-2 Response headers (MUST).** Source: Q26. Every HTML response MUST include a `Content-Security-Policy` header and `X-Content-Type-Options: nosniff`.
+
+**NFR-3 Local binding (MUST).** Source: Q25. The server MUST listen on 127.0.0.1 only; the port MUST be configurable.
+
+**NFR-4 Request limits (MUST).** Source: Q26. Request bodies over 10 KB MUST be rejected with 413. API write requests MUST use JSON.
+
+**NFR-5 Path safety (MUST).** Source: `security.md`. File paths MUST resolve only inside their intended directory (receipts inside `data/receipts/`); `..` and absolute paths MUST be rejected.
+
+**NFR-6 No leaks (MUST).** Source: story Constraints, `security.md`. Messages shown to users MUST NOT contain file paths, stack traces, secrets or raw input.
+
+**NFR-7 No runtime dependencies and clean audit (MUST).** Source: `AGENTS.md`, `security.md`, Q29. `package.json` MUST have no `dependencies`; `npm audit --audit-level=high` MUST report no high or critical findings, or each is documented.
+
+### Reliability
+No separate reliability NFR beyond FR-10, FR-17 and FR-18; further candidates are open questions in section 6.
+
+### Performance
+**NFR-8 Response time (SHOULD).** Source: Q27. With 1,000 items and 10,000 orders on a local machine, search SHOULD respond in under 200 ms and page load SHOULD take under 500 ms.
+
+**NFR-9 Capacity (MUST).** Source: Q27. The system MUST operate correctly with up to 1,000 items and 10,000 orders.
+
+### Maintainability
+**NFR-10 Coverage (MUST).** Source: Q29, `AGENTS.md`. Tests MUST reach at least 90% line and 90% branch coverage on `src/**`.
+
+**NFR-11 Static checks (MUST).** Source: `AGENTS.md`. `npm run lint`, `npm run prettier:check`, `npm run check-types` and `npm run build` MUST each exit 0.
+
+**NFR-12 Traceability (MUST).** Source: Q29, `AGENTS.md`. Every FR and NFR MUST map to at least one test; no `.only` or `.skip` in tests.
+
+### Compatibility
+**NFR-13 Runtime (MUST).** Source: Q29. The app MUST build and pass tests on Node 20 and 22 (CI).
+
+**NFR-14 Browsers (MUST).** Source: Q28. Pages MUST work in current Chrome, Edge and Firefox using plain HTML with no JavaScript framework.
+
+**NFR-15 Accessibility (MUST).** Source: Q28. Every form field MUST have an associated label (100% of fields).
+
+## 5. Out of scope
+- Login, roles, authentication (Q1).
+- Edit or delete of items (Q2).
+- Multi-item orders (Q17); order-history page (Q18).
+- Receipt download or print (Q15).
+
+## 6. Assumptions and open questions
+
+### Assumptions
+- A1: "Missing optional field" means the item description (story AC2). An item with no ratings shows `No ratings yet` per `plant-shop.md`.
+
+### Decided
+- OQ-4: decided by human. An order quantity in range (1 to 20) but above available stock is rejected with HTTP 409 and the insufficient-stock message (consistent with Q23). Applied in FR-9.
+- OQ-7: decided by human. An item with stock 0 does not appear in search results (hidden); it still appears on the Add Item list. An order request for a stock-0 item made directly through the API is still rejected with 409 and the insufficient-stock message. Applied in FR-5 and FR-9.
+
+### Open questions (not decided: for the human)
+Each is deliberately left out of the FR/NFR text above.
+- OQ-1: Average rating display precision (for example one decimal place) and rounding. Not decided: for the human.
+- OQ-2: How NFR-8 is measured (for example p95 over a set number of requests). Not decided: for the human.
+- OQ-3: Whether amounts use thousands separators in display. Not decided: for the human.
+- OQ-5: Behaviour when the data file is missing: start empty with no backup, or other. Not decided: for the human.
+- OQ-6: When a later corrupt start occurs, whether the earlier `.corrupt` backup is overwritten or kept. Not decided: for the human.
+- OQ-8: Where rating is submitted from (for example a search result). Not decided: for the human.
+- OQ-9: Status and response for a non-JSON API write. Not decided: for the human.
+- OQ-10: Whether atomic writes of the data file, behaviour on a storage failure mid-order, and data integrity under many simultaneous requests need their own requirements (raised in `known-risks.md`, which is not a requirement source). Not decided: for the human.
+- OQ-11: Whether the receipt view needs rules for malformed or unknown order IDs beyond NFR-5 and the 404 in Q23. Not decided: for the human.
+
+## 7. Traceability
+| ID | Requirement | Test(s) |
+|---|---|---|
+| FR-1 | Add an item | |
+| FR-2 | Validate item input | |
+| FR-3 | Reject duplicate names | |
+| FR-4 | List items on Add Item page | |
+| FR-5 | Search by name or category | |
+| FR-6 | Show all details and missing fields | |
+| FR-7 | No match message | |
+| FR-8 | Place an order | |
+| FR-9 | Validate order quantity, reject oversell | |
+| FR-10 | Serialise concurrent orders | |
+| FR-11 | Order total | |
+| FR-12 | Order confirmation | |
+| FR-13 | Generate a receipt | |
+| FR-14 | View a receipt | |
+| FR-15 | Rate an item | |
+| FR-16 | Show average rating | |
+| FR-17 | Persist data in JSON file | |
+| FR-18 | Missing or corrupt data file | |
+| FR-19 | Uniform error responses | |
+| FR-20 | Money display | |
+| NFR-1 | Output escaping | |
+| NFR-2 | Response headers | |
+| NFR-3 | Local binding | |
+| NFR-4 | Request limits | |
+| NFR-5 | Path safety | |
+| NFR-6 | No leaks | |
+| NFR-7 | No runtime deps, clean audit | |
+| NFR-8 | Response time | |
+| NFR-9 | Capacity | |
+| NFR-10 | Coverage | |
+| NFR-11 | Static checks | |
+| NFR-12 | Traceability | |
+| NFR-13 | Runtime | |
+| NFR-14 | Browsers | |
+| NFR-15 | Accessibility | |
