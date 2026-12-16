@@ -37,7 +37,10 @@
       "Bash(git push -f:*)",
       "Bash(git reset --hard:*)",
       "Bash(git clean:*)",
-      "Bash(npm publish:*)"
+      "Bash(npm publish:*)",
+      "Edit(./.claude/hooks/**)",
+      "Edit(./workflow/*.mjs)",
+      "Edit(./.claude/settings.json)"
     ]
   },
   "hooks": {
