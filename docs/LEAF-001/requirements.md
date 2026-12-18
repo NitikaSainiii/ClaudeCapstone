@@ -189,44 +189,44 @@ None.
 ## 7. Traceability
 | ID | Requirement | Test(s) |
 |---|---|---|
-| FR-1 | Add an item | |
-| FR-2 | Validate item input | |
-| FR-3 | Reject duplicate names | |
-| FR-4 | List items on Add Item page | |
-| FR-5 | Search by name or category | |
-| FR-6 | Show all details and missing fields | |
-| FR-7 | No match message | |
-| FR-8 | Place an order | |
-| FR-9 | Validate order quantity, reject oversell | |
-| FR-10 | Serialise concurrent orders | |
-| FR-11 | Order total | |
-| FR-12 | Order confirmation | |
-| FR-13 | Generate a receipt | |
-| FR-14 | View a receipt | |
-| FR-15 | Rate an item | |
-| FR-16 | Show average rating | |
-| FR-17 | Persist data in JSON file | |
-| FR-18 | Missing or corrupt data file | |
-| FR-19 | Uniform error responses | |
-| FR-20 | Money display | |
-| NFR-1 | Output escaping | |
-| NFR-2 | Response headers | |
-| NFR-3 | Local binding | |
-| NFR-4 | Request limits | |
-| NFR-5 | Path safety | |
-| NFR-6 | No leaks | |
-| NFR-7 | No runtime deps, clean audit | |
-| NFR-8 | Response time | |
-| NFR-9 | Capacity | |
-| NFR-10 | Coverage | |
-| NFR-11 | Static checks | |
-| NFR-12 | Traceability | |
-| NFR-13 | Runtime | |
-| NFR-14 | Browsers | |
-| NFR-15 | Accessibility | |
-| NFR-16 | No partial data file | |
-| NFR-17 | Failed order changes nothing | |
-| NFR-18 | No negative stock | |
+| FR-1 | Add an item | TC-72, TC-99, TC-133, TC-148, TC-162, TC-180 |
+| FR-2 | Validate item input | TC-11, TC-12, TC-15 to TC-24, TC-27, TC-30, TC-73, TC-74, TC-100, TC-163 |
+| FR-3 | Reject duplicate names | TC-29, TC-75, TC-76, TC-154, TC-164 |
+| FR-4 | List items on Add Item page | TC-77, TC-123, TC-155, TC-162 |
+| FR-5 | Search by name or category | TC-29, TC-78, TC-79, TC-80, TC-142, TC-155, TC-165 |
+| FR-6 | Show all details and missing fields | TC-18, TC-69, TC-82, TC-124, TC-165 |
+| FR-7 | No match message | TC-81, TC-125, TC-165 |
+| FR-8 | Place an order | TC-51, TC-58, TC-84, TC-90, TC-101, TC-115, TC-122, TC-152, TC-166 |
+| FR-9 | Validate order quantity, reject oversell | TC-25, TC-86 to TC-89, TC-114, TC-153, TC-167 |
+| FR-10 | Serialise concurrent orders | TC-36, TC-37, TC-102, TC-121, TC-168 |
+| FR-11 | Order total | TC-85, TC-166, TC-183 |
+| FR-12 | Order confirmation | TC-131, TC-134, TC-135, TC-152, TC-166 |
+| FR-13 | Generate a receipt | TC-9, TC-10, TC-49, TC-91, TC-93 to TC-95, TC-98, TC-181, TC-182 to TC-186, TC-191 |
+| FR-14 | View a receipt | TC-50, TC-106 to TC-108, TC-141, TC-156, TC-157, TC-169, TC-188 |
+| FR-15 | Rate an item | TC-26, TC-67, TC-71, TC-111, TC-131, TC-137, TC-158, TC-170 |
+| FR-16 | Show average rating | TC-68, TC-82, TC-111, TC-126, TC-170 |
+| FR-17 | Persist data in JSON file | TC-35, TC-42, TC-44, TC-47, TC-61, TC-63, TC-99, TC-110, TC-115, TC-116, TC-180 |
+| FR-18 | Missing or corrupt data file | TC-39, TC-44 to TC-46, TC-53 to TC-58, TC-64, TC-65, TC-112, TC-117 |
+| FR-19 | Uniform error responses | TC-1, TC-3 to TC-6, TC-27, TC-32, TC-139, TC-140, TC-147, TC-149, TC-150, TC-160, TC-161, TC-163, TC-174, TC-175, TC-178 |
+| FR-20 | Money display | TC-13, TC-14, TC-96, TC-123, TC-127, TC-162, TC-171, TC-189 |
+| NFR-1 | Output escaping | TC-7, TC-8, TC-94, TC-128, TC-136, TC-173, TC-186 |
+| NFR-2 | Response headers | TC-31, TC-32, TC-156, TC-159, TC-172 |
+| NFR-3 | Local binding | TC-33, TC-34, TC-145, TC-146, TC-176, TC-179 |
+| NFR-4 | Request limits | TC-6, TC-133, TC-138, TC-143, TC-144, TC-149, TC-151, TC-174 |
+| NFR-5 | Path safety | TC-28, TC-48, TC-141, TC-177, TC-190 |
+| NFR-6 | No leaks | TC-1, TC-2, TC-4, TC-5, TC-62, TC-97, TC-132, TC-160, TC-161, TC-175, TC-184, TC-187 |
+| NFR-7 | No runtime deps, clean audit | TC-194 (automated); TC-197 (`npm audit`, command check; clean at review, see code-review.md) |
+| NFR-8 | Response time | TC-70, TC-83, TC-193 (automated, loose bound); TC-203 (manual p95, for `verification.md`) |
+| NFR-9 | Capacity | TC-83, TC-192 |
+| NFR-10 | Coverage | TC-198 (command check: `npm run test:coverage:all`; 98.85% lines, 98.24% branches at review) |
+| NFR-11 | Static checks | TC-199 (command check; all four exit 0 at review) |
+| NFR-12 | Traceability | TC-195, TC-196 |
+| NFR-13 | Runtime | TC-200 (CI matrix; not verifiable locally, see code-review.md finding CR-01) |
+| NFR-14 | Browsers | TC-130 (automated structure); TC-201 (manual checklist, for `verification.md`) |
+| NFR-15 | Accessibility | TC-129 (automated); TC-202 (manual, for `verification.md`) |
+| NFR-16 | No partial data file | TC-40, TC-41, TC-43, TC-59, TC-60, TC-66, TC-113, TC-118 |
+| NFR-17 | Failed order changes nothing | TC-52, TC-103 to TC-105, TC-119 |
+| NFR-18 | No negative stock | TC-36, TC-38, TC-92, TC-109, TC-120 |
 
 ## 8. Change log
 | Date | Change | Source |

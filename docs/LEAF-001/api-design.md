@@ -59,7 +59,7 @@ Content, in order:
 | `category` | text input, `maxlength="40"`, `required` | Category |
 | `price` | text input (not `number`, so the server judges the value) | Price (0.00 to 1000.00) |
 | `stock` | text input | Stock (0 to 10000) |
-| `description` | `textarea`, `maxlength="500"` | Description (optional) |
+| `description` | single-line text `input`, `maxlength="500"` | Description (optional) |
 
    Plus a submit button "Add item". `maxlength` and `required` are conveniences only; the server is authoritative. The `maxlength` values come from the same `NAME_MAX`, `CATEGORY_MAX` and `DESCRIPTION_MAX` constants as the validators (DR-20).
 4. Table of all items, newest first (`seq` descending), columns Name, Category, Price, Stock, Description. Stock 0 items are listed. A missing description renders `Not Found`. Empty store: the table is replaced by the text "No plants yet".
@@ -621,3 +621,6 @@ Source: `design-review.md`. Every `DR-n` is cited once below.
 | DR-34 | Description row added to the receipt (sections 7.4, 9, 10.10) |
 | DR-35 | NFR-14 verified by the manual browser checklist (section 13) |
 | DR-36 | No restock path documented (section 12 D10) |
+| DR-1 amendment (code review CR-02) | No API change (an unreadable data file now stops the server at start-up with exit code 1, so no 500 is returned for it; architecture only) |
+| CR-06 | Add Item description is a single-line text input (section 4 R1); FR-2 control-character rule unchanged |
+| CR-07 | No API change (`Logger` set gains `CORRUPT_DATA_FILE`; architecture only) |
