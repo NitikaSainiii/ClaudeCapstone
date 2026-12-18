@@ -22,3 +22,5 @@ Append-only log. The orchestrator adds one line per approved decision: `YYYY-MM-
 2026-12-16 | development | Wave 7 and development stage approved; full gate green; browser checklist left for the testing stage; nothing committed yet (hook issue) | human
 2026-12-16 | code-review | CR-01: pin a vitest version that supports Node 20; CR-02: amend DR-1 to match code (exit 1 on unreadable file); CR-03: add startup tests for bad PORT and occupied port, manual shutdown steps in verification.md; CR-05: accept no fsync and document; CR-06: single-line description input, keep FR-2; CR-07: add a fourth log event for corrupt start | human
 2026-12-16 | code-review | code-review.md approved; fixes applied; CR-04, CR-08..CR-16 open and accepted; graceful shutdown stays a manual check in verification.md | human
+2026-12-18 | testing | verification.md approved with manual items open (browser checklist, shutdown, Node 20/22 and Windows CI after push); hook cwd drive-letter fix by human; IMPLEMENTATION_PLAN.md kept | human
+2026-12-18 | pr-generation | CHANGELOG and pr-description.md approved; human approved commit, push of capstone2-claude and PR against main | human
