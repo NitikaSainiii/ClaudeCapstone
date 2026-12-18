@@ -2,8 +2,6 @@
 description: 'SDLC Step 1 – Clarify the user story and capture requirements.md'
 ---
 
-Use the `requirements-analyst` subagent (Agent tool) for this task.
+Run the `intake` subagent (Agent tool) on [user-story.md](../../docs/LEAF-001/user-story.md), or the story text passed as arguments: $ARGUMENTS. It writes `intake-summary.md`. Stop for my approval.
 
-Read the user story in [user-story.md](../../docs/instruction/user-story.md), or the story text passed as arguments: $ARGUMENTS.
-
-Ask me your clarifying questions first, numbered, each with a recommended default. After I answer, write `docs/instruction/requirements.md` following your output structure, and stop for my approval.
+Then call the `requirements` subagent for its draft call and relay its numbered clarifying questions to me, each with a recommended default (subagents cannot ask me directly). After I answer, call it again to write `docs/LEAF-001/requirements.md`, and stop for my approval.

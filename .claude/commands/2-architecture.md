@@ -1,9 +1,7 @@
 ---
-description: 'SDLC Step 2 – Propose architecture.md from the approved requirements'
+description: 'SDLC Step 2 – Propose architecture.md and api-design.md from the approved requirements'
 ---
 
-Use the `architect` subagent (Agent tool) for this task.
+Use the `architecture` subagent (Agent tool) with the approved [requirements.md](../../docs/LEAF-001/requirements.md) to write `docs/LEAF-001/architecture.md`, including Mermaid component and sequence diagrams. Stop for my approval.
 
-Using the approved [requirements.md](../../docs/instruction/requirements.md) and this repository's existing toolchain, propose the architecture for `doc-sync`.
-
-Write `docs/instruction/architecture.md` following your output structure. Include Mermaid component and sequence diagrams, and identify the key components and what each is responsible for. Then stop for my approval.
+Then use the `api-design` subagent to write `docs/LEAF-001/api-design.md`, and stop for my approval.
