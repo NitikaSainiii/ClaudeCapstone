@@ -16,7 +16,8 @@
     "start": "node build/server.js",
     "test": "vitest run -c __tests__/vitest.config.ts --passWithNoTests __tests__/unit",
     "test:integration": "vitest run -c __tests__/vitest.config.ts --passWithNoTests __tests__/integration",
-    "test:coverage:all": "vitest run -c __tests__/vitest.config.ts --passWithNoTests --coverage __tests__/unit __tests__/integration"
+    "test:coverage:all": "vitest run -c __tests__/vitest.config.ts --passWithNoTests --coverage __tests__/unit __tests__/integration",
+    "usage:report": "node workflow/usage-report.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

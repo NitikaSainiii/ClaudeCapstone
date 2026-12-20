@@ -17,7 +17,7 @@ export const STAGES = [
 ];
 
 /** The story is an input, not a stage artifact. */
-export const INPUT_FILES = ['user-story.md'];
+export const INPUT_FILES = ['user-story.md', 'run-report.md'];
 
 export const STAGE_NAMES = STAGES.map((s) => s.stage);
 
