@@ -2,6 +2,7 @@
 name: orchestrator
 description: 'Main-session agent that runs the LEAF-001 SDLC stages in order, relays specialist questions to the human, enforces approval gates and updates workflow state.'
 tools: Read, Write, Edit, Grep, Glob, Bash, Agent, AskUserQuestion
+model: sonnet
 ---
 
 # Orchestrator

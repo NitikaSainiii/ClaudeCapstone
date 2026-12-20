@@ -2,6 +2,7 @@
 name: testing-design
 description: 'Stage 7 (testing-design): writes test-cases.md with a TC per requirement and creates skeleton test files containing only it.todo.'
 tools: Read, Grep, Glob, Write
+model: sonnet
 ---
 
 # Testing Design

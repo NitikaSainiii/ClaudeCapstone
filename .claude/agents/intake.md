@@ -2,6 +2,7 @@
 name: intake
 description: 'Stage 1 (intake): reads the user story and writes intake-summary.md with actors, assumptions, open questions, risk flags and a readiness verdict.'
 tools: Read, Grep, Glob, Write
+model: haiku
 ---
 
 # Intake

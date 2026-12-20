@@ -2,6 +2,7 @@
 name: testing
 description: 'Stage 10 (testing): runs the full verification suite, the CI-equivalent clean-clone run and the receipt content-quality check, and records verification.md.'
 tools: Read, Grep, Glob, Write, Bash
+model: sonnet
 ---
 
 # Testing

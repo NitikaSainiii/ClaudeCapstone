@@ -2,6 +2,7 @@
 name: api-design
 description: 'Stage 4 (api-design): defines routes, schemas, status codes, error body, validation limits, escaping rules and the receipt format in api-design.md.'
 tools: Read, Grep, Glob, Write
+model: sonnet
 ---
 
 # API Design

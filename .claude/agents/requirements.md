@@ -2,6 +2,7 @@
 name: requirements
 description: 'Stage 2 (requirements): turns the intake summary and the answers from the human into testable requirements.md with FR/NFR, Given/When/Then and a traceability stub.'
 tools: Read, Grep, Glob, Write
+model: sonnet
 ---
 
 # Requirements
