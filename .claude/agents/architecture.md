@@ -3,6 +3,7 @@ name: architecture
 description: 'Stage 3 (architecture): proposes architecture.md with Mermaid diagrams, components, technology choices, error model and FR/NFR traceability.'
 tools: Read, Grep, Glob, Write
 model: opus
+skills: architecture-design
 ---
 
 # Architecture

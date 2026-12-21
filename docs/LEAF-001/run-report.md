@@ -4,6 +4,26 @@ Handoff record for the pipeline run: one section per stage, then cost. Facts com
 
 **Model note.** Each section gives the model the agent is configured with now (the `model:` line in `.claude/agents/`). That line was added after the run. During the run every agent used the default model, Claude Sonnet 5.5 (see the cost section), so the configured model is the plan for future runs, not what produced these artifacts.
 
+## Summary: inputs, decisions, artifacts and handoffs
+
+The sections below give the detail for each row.
+
+| # | Stage (agent / model) | Input | Decisions made (by whom) | Artifact | Handed to |
+|---|---|---|---|---|---|
+| 1 | intake (haiku) | `user-story.md`, `AGENTS.md` | Defaults for Q1 to Q16 and the readiness verdict (specialist proposes, human approves) | `intake-summary.md` | requirements |
+| 2 | requirements (sonnet) | intake summary, user story, human answers | Price cap 0 to 1000, stock cap 0 to 10000, order quantity 1 to 20, one item per order, `.corrupt` backup, oversell 409, stock-0 items hidden (human) | `requirements.md` (FR-1..20, NFR-1..18) | architecture |
+| 3 | architecture (opus) | `requirements.md`, `package.json`, architecture principles | ODP-1 rating with 1 decimal, ODP-3 no thousands separator (human); ODP-2, ODP-4..8 deferred | `architecture.md` | api-design |
+| 4 | api-design (sonnet) | `requirements.md`, `architecture.md` | Routes, status codes, error body, limits, escaping, receipt format (human approves; ODP-5..8 provisional) | `api-design.md` | design-review |
+| 5 | design-review (opus) | requirements, architecture, api-design, `known-risks.md` | DR-1..DR-36, ODP-2, ODP-4..8, NDP-1..5 (human accepted all recommendations) | `design-review.md`, updated architecture, api-design, requirements | planning |
+| 6 | planning (sonnet) | architecture, api-design, design-review | Wave order, task split, P-1..P-5 (human accepted defaults) | `impl-plan.md` (7 waves, 35 tasks) | testing-design |
+| 7 | testing-design (sonnet) | `requirements.md`, `impl-plan.md` | Test level per requirement (human approves; unlocks `src/`) | `test-cases.md` (204 TCs), 32 skeleton test files | development |
+| 8 | development (sonnet) | `impl-plan.md`, `test-cases.md`, `design-review.md`, `requirements.md` | Each wave approved by the human; not-found contract, W5-1 | `development-report.md`, `src/`, `__tests__/` | code-review |
+| 9 | code-review (opus) | `git diff main...HEAD`, all artifacts | 16 findings CR-01..16; fix CR-01, 02, 03, 05, 06, 07, accept the rest (human) | `code-review.md` | testing |
+| 10 | testing (sonnet) | whole repo, CI workflow | What counts as verified, and the manual items | `verification.md` | pr-generation |
+| 11 | pr-generation (haiku) | `git log`, diff, `verification.md`, `code-review.md` | Approval of commit, push and PR (human) | `pr-description.md`, `CHANGELOG.md` | end of pipeline |
+
+**How handoffs work.** Each specialist reads only the previous artifacts plus the rules and memory files. The orchestrator records each approved decision in `workflow/workflow-state.json` and `.claude/memory/decisions.md`, then advances `currentStage`. Every section below ends with a "Do not change" note for the next stage.
+
 ## 1. intake
 
 - **Agent / model:** `intake` / haiku (ran on Sonnet 5.5)

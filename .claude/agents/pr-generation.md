@@ -3,6 +3,7 @@ name: pr-generation
 description: 'Stage 11 (pr-generation): writes the CHANGELOG entry and pr-description.md with the five required sections; opens the PR only after approval.'
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: haiku
+skills: pr-generation
 ---
 
 # PR Generation

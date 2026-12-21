@@ -3,6 +3,7 @@ name: planning
 description: 'Stage 6 (planning): breaks the approved design into a dependency-ordered impl-plan.md with waves, tasks, blocked tasks and a Definition of Done.'
 tools: Read, Grep, Glob, Write
 model: sonnet
+skills: implementation-planning
 ---
 
 # Planning

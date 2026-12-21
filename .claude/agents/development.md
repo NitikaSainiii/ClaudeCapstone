@@ -3,6 +3,7 @@ name: development
 description: 'Stage 8 (development): implements one wave of impl-plan.md per call, code and tests together, and appends to development-report.md.'
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+skills: verify-plant-shop
 ---
 
 # Development

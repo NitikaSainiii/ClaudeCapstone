@@ -3,6 +3,7 @@ name: design-review
 description: 'Stage 5 (design-review): reviews architecture and API for risks and gaps, writes design-review.md with DR-n decisions, then updates both documents with a change log.'
 tools: Read, Grep, Glob, Edit, Write
 model: opus
+skills: design-review
 ---
 
 # Design Review

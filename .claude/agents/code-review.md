@@ -3,6 +3,7 @@ name: code-review
 description: 'Stage 9 (code-review): reviews the branch diff against the 7-area checklist, records code-review.md and fills the requirements traceability; never edits production code.'
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
+skills: code-review
 ---
 
 # Code Review
