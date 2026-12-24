@@ -5,7 +5,7 @@
       "command": "node",
       "args": ["mcp/jira-server.mjs"],
       "env": {
-        "JIRA_BASE_URL": "${JIRA_BASE_URL}",
+        "JIRA_BASE_URL": "${JIRA_BASE_URL:-https://jiraeu.epam.com}",
         "JIRA_ACCESS_TOKEN": "${JIRA_ACCESS_TOKEN}",
         "JIRA_AUTH_MODE": "${JIRA_AUTH_MODE:-bearer}",
         "JIRA_USERNAME": "${JIRA_USERNAME:-}"
@@ -15,6 +15,11 @@
       "type": "stdio",
       "command": "node",
       "args": ["mcp/git-server.mjs", "."]
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["--yes", "@playwright/mcp@0.0.88", "--isolated", "--headless"]
     }
   }
 }
