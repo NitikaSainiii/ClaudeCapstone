@@ -1,0 +1,61 @@
+{
+  "workflowId": "LEAF-001",
+  "input": "docs/LEAF-001/user-story.md",
+  "gate": "Human types approve after every stage. Nothing advances without it.",
+  "phases": [
+    {
+      "phase": 1,
+      "name": "Requirement Gathering & Analysis",
+      "stages": [
+        { "stage": "intake", "agent": "intake.md", "artifact": "intake-summary.md" },
+        { "stage": "requirements", "agent": "requirements.md", "artifact": "requirements.md" }
+      ]
+    },
+    {
+      "phase": 2,
+      "name": "System Design & Architecture",
+      "stages": [
+        { "stage": "architecture", "agent": "architecture.md", "artifact": "architecture.md" },
+        { "stage": "api-design", "agent": "api-design.md", "artifact": "api-design.md" },
+        { "stage": "design-review", "agent": "design-review.md", "artifact": "design-review.md" }
+      ]
+    },
+    {
+      "phase": 3,
+      "name": "Planning & Test Design",
+      "stages": [
+        { "stage": "planning", "agent": "planning.md", "artifact": "impl-plan.md" },
+        { "stage": "testing-design", "agent": "testing-design.md", "artifact": "test-cases.md + skeleton tests" }
+      ]
+    },
+    {
+      "phase": 4,
+      "name": "Development & Coding",
+      "stages": [
+        { "stage": "development", "agent": "development.md", "artifact": "development-report.md + src/ + __tests__/" }
+      ]
+    },
+    {
+      "phase": 5,
+      "name": "Code Review",
+      "stages": [
+        { "stage": "code-review", "agent": "code-review.md", "artifact": "code-review.md" }
+      ]
+    },
+    {
+      "phase": 6,
+      "name": "Testing & Verification",
+      "stages": [
+        { "stage": "testing", "agent": "testing.md", "artifact": "verification.md" }
+      ]
+    },
+    {
+      "phase": 7,
+      "name": "Release (CHANGELOG, PR)",
+      "stages": [
+        { "stage": "pr-generation", "agent": "pr-generation.md", "artifact": "pr-description.md + CHANGELOG.md" }
+      ]
+    }
+  ],
+  "note": "Stage order and gate enforcement live in workflow/stages.mjs and the hooks. This file only describes the same flow. Live progress is in workflow-state.json."
+}

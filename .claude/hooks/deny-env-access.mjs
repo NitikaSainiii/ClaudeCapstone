@@ -2,7 +2,7 @@
 // Claude Code passes the tool call as JSON on stdin (`tool_input`); exit code 2 blocks the call.
 import process from 'node:process';
 
-const ENV_FILE = /(^|[\s"'`=/\])\.env(\.[\w.-]+)?(?=$|[\s"'`/\;|&])/;
+const ENV_FILE = /(^|[\s"'`=/\\])\.env(\.[\w.-]+)?(?=$|[\s"'`/\\;|&])/;
 
 function collectStrings(value, out = []) {
   if (typeof value === 'string') out.push(value);
