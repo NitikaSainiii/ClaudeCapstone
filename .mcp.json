@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "leaf-pot-jira": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["mcp/jira-server.mjs"],
+      "env": {
+        "JIRA_BASE_URL": "${JIRA_BASE_URL}",
+        "JIRA_ACCESS_TOKEN": "${JIRA_ACCESS_TOKEN}",
+        "JIRA_AUTH_MODE": "${JIRA_AUTH_MODE:-bearer}",
+        "JIRA_USERNAME": "${JIRA_USERNAME:-}"
+      }
+    },
+    "leaf-pot-git": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["mcp/git-server.mjs", "."]
+    }
+  }
+}
